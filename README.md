@@ -13,12 +13,10 @@ Run it as a separate program; do not import it.
 ## Install
 
 ```bash
-uv tool install --python 3.14 \
-  --constraints https://raw.githubusercontent.com/Translafolio/translate_pdf_cli/v0.2.0/constraints.txt \
-  git+https://github.com/Translafolio/translate_pdf_cli@v0.2.0
+uv tool install --python 3.14 git+https://github.com/Translafolio/translate_pdf_cli@v0.2.0
 ```
 
-From a clone: `uv tool install --python 3.14 --constraints constraints.txt .`
+From a clone: `uv tool install --python 3.14 .`
 
 ## Commands
 
@@ -113,12 +111,6 @@ Standard output is one JSON line; logs go to standard error.
 uv sync --group dev
 uv run pytest --cov=translate_pdf_cli --cov-branch --cov-fail-under=100
 uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
-```
-
-After changing dependencies, regenerate `constraints.txt`:
-
-```bash
-uv export --frozen --no-hashes --no-dev --no-emit-project --no-emit-package translate-pdf --no-annotate -o constraints.txt
 ```
 
 Branches follow the translate-pdf flow: work goes to `develop` through

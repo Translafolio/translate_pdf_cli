@@ -1,5 +1,5 @@
 name: Checks
-description: Secret scan, tests with full coverage, Ruff, mypy and constraints.txt
+description: Secret scan, tests with full coverage, Ruff and mypy
 
 # Runs in the calling job, on the commit that job builds. The caller checks out with
 # fetch-depth 0, for the secret scan, and sets up uv first.
@@ -38,10 +38,3 @@ runs:
       if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
       shell: bash
       run: uv run --locked mypy src tests
-
-    - name: Check constraints.txt matches uv.lock
-      if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-      shell: bash
-      run: |
-        uv export --frozen --no-hashes --no-dev --no-emit-project --no-emit-package translate-pdf --no-annotate -o constraints.txt > /dev/null
-        git diff --exit-code constraints.txt

@@ -2,7 +2,6 @@
 """Model settings read from environment variables."""
 
 import os
-from typing import Any
 
 from ...shared.errors.model.cli_error import CliError
 from ...shared.errors.model.exit_code import ExitCode
@@ -16,6 +15,7 @@ from ..model.constant import (
     MODEL_SETTING,
     ROLE_VARIABLE_PREFIX,
 )
+from ..model.llm_settings import LlmSettings
 from ..model.model_role import ModelRole
 
 
@@ -29,12 +29,12 @@ def configured_model(role: ModelRole) -> str | None:
     return os.environ.get(role_variable(role, MODEL_SETTING)) or None
 
 
-def model_settings(role: ModelRole) -> dict[str, Any]:
+def model_settings(role: ModelRole) -> LlmSettings:
     """Return LlmConfig keyword arguments for a role; unset values are left out.
 
     The library validates the values and keeps its own defaults for the rest.
     """
-    settings: dict[str, Any] = {}
+    settings = LlmSettings()
     model = configured_model(role)
     if model is not None:
         settings["model"] = model
@@ -44,13 +44,12 @@ def model_settings(role: ModelRole) -> dict[str, Any]:
     api_key = _first_set(role_variable(role, API_KEY_SETTING), API_KEY_VARIABLE)
     if api_key is not None:
         settings["api_key"] = api_key
-    for key, setting in (
-        ("context_window_tokens", CONTEXT_WINDOW_SETTING),
-        ("max_output_tokens", MAX_OUTPUT_SETTING),
-    ):
-        value = _integer(role_variable(role, setting))
-        if value is not None:
-            settings[key] = value
+    context_window = _integer(role_variable(role, CONTEXT_WINDOW_SETTING))
+    if context_window is not None:
+        settings["context_window_tokens"] = context_window
+    max_output = _integer(role_variable(role, MAX_OUTPUT_SETTING))
+    if max_output is not None:
+        settings["max_output_tokens"] = max_output
     return settings
 
 

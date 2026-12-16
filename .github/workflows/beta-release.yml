@@ -61,6 +61,4 @@ jobs:
           body: Beta build of `develop` at ${{ steps.beta.outputs.sha }}.
           prerelease: true
           make_latest: false
-          files: |
-            dist/*.whl
-            constraints.txt
+          files: dist/*.whl

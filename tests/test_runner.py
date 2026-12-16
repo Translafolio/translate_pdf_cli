@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import pytest
 from translate_pdf.sdk.v1 import DatabaseConfig, SdkConfig, TranslationResult
@@ -14,18 +15,40 @@ from translate_pdf_cli.translation.utils.runner import run_translation
 from .conftest import PDF_CONTENT, translate_arguments
 
 
+@dataclass(frozen=True)
+class TranslateCall:
+    """One call of FakeSdk.translate."""
+
+    source: bytes
+    config: SdkConfig
+    file_name: str | None
+    artifact_directory: Path | None
+    write_artifacts: bool
+
+
 class FakeSdk:
     """Records the calls the CLI makes, in place of the real SDK."""
 
-    calls: ClassVar[list[dict[str, Any]]] = []
+    calls: ClassVar[list[TranslateCall]] = []
     error: ClassVar[Exception | None] = None
 
     def __init__(self, database: DatabaseConfig, config: SdkConfig) -> None:
         self.database = database
         self.config = config
 
-    def translate(self, source: bytes, **options: Any) -> TranslationResult:
-        FakeSdk.calls.append({"source": source, "config": self.config, **options})
+    def translate(
+        self,
+        source: bytes,
+        *,
+        file_name: str | None = None,
+        artifact_directory: Path | None = None,
+        write_artifacts: bool = False,
+    ) -> TranslationResult:
+        FakeSdk.calls.append(
+            TranslateCall(
+                source, self.config, file_name, artifact_directory, write_artifacts
+            )
+        )
         if FakeSdk.error is not None:
             raise FakeSdk.error
         return TranslationResult(
@@ -50,10 +73,10 @@ def test_translates_and_writes() -> None:
     assert details == {"pages": 2, "cache_hit": False, "document_id": 7, "run_id": 9}
     assert Path("out.pdf").read_bytes() == b"%PDF-translated"
     (call,) = FakeSdk.calls
-    assert call["source"] == PDF_CONTENT
-    assert call["file_name"] == "in.pdf"
-    assert call["artifact_directory"] == Path(".")
-    assert call["write_artifacts"] is False
+    assert call.source == PDF_CONTENT
+    assert call.file_name == "in.pdf"
+    assert call.artifact_directory == Path(".")
+    assert call.write_artifacts is False
 
 
 @pytest.mark.usefixtures("database_env", "source_pdf")

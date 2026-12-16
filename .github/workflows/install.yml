@@ -35,7 +35,7 @@ jobs:
 
       - name: Install as a user would
         run: |
-          uv tool install --python 3.14 --constraints constraints.txt .
+          uv tool install --python 3.14 .
           uv tool dir --bin >> "$GITHUB_PATH"
 
       - name: Run the installed command

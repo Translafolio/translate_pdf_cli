@@ -68,7 +68,6 @@ jobs:
           files: |
             dist/*.whl
             dist/translate-pdf-cli-source.zip
-            constraints.txt
 
   # main gets the stable version commit that develop lacks. It is merged back, and
   # develop then starts the next beta cycle, because only main holds stable

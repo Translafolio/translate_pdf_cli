@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
 from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import pytest
 from translate_pdf.sdk.v1 import DatabaseConfig, GlossaryTermKind, Language
@@ -15,7 +15,7 @@ from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
 class FakeSdk:
     """Records the calls the CLI makes, in place of the real SDK."""
 
-    calls: ClassVar[list[tuple[str, tuple[Any, ...]]]] = []
+    calls: ClassVar[list[tuple[str, tuple[object, ...]]]] = []
     error: ClassVar[Exception | None] = None
 
     def __init__(self, database: DatabaseConfig) -> None:
@@ -36,7 +36,7 @@ class FakeSdk:
             "glossary", series, source_language, source_term, translations, kind
         )
 
-    def _record(self, name: str, *values: Any) -> None:
+    def _record(self, name: str, *values: object) -> None:
         FakeSdk.calls.append((name, values))
         if FakeSdk.error is not None:
             raise FakeSdk.error
