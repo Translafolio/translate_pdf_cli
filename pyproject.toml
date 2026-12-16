@@ -1,0 +1,55 @@
+[project]
+name = "translate-pdf-cli"
+version = "0.2.0"
+description = "Command-line interface for translate-pdf, meant to be run as a separate program."
+readme = "README.md"
+license = "LicenseRef-Proprietary"
+license-files = ["COPYRIGHT"]
+authors = [{ name = "Jhonatan Nunez" }]
+# Makes PyPI reject any upload of this package.
+classifiers = ["Private :: Do Not Upload"]
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "python-dotenv>=1.2.4",
+    # Tag v1.2.4, pinned to its commit because a tag can be moved. Added with
+    # `uv add --raw`, which keeps the reference where pip can read it too.
+    "translate-pdf @ git+https://github.com/Translafolio/translate_pdf@ae72a30352e035ea2b11c464d3d89ea4e01dd9ae",
+]
+
+[project.scripts]
+translate-pdf-cli = "translate_pdf_cli.main:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.17.1",
+    "types-psycopg2>=2.9.21.20261030",
+]
+
+[tool.ruff.lint]
+# S is the Bandit security rule set.
+extend-select = ["B", "BLE", "I", "S", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use assert, and fake secrets in place of real ones.
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["translate_pdf_cli"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

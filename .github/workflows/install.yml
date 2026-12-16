@@ -1,0 +1,48 @@
+name: Install
+
+# Installs the CLI the way a user does, on each supported system.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.14"
+
+      - name: Install what psycopg2 needs to compile
+        if: runner.os == 'macOS'
+        run: |
+          brew install libpq openssl@3
+          echo "$(brew --prefix libpq)/bin" >> "$GITHUB_PATH"
+          echo "LIBRARY_PATH=$(brew --prefix openssl@3)/lib" >> "$GITHUB_ENV"
+
+      - name: Install as a user would
+        run: |
+          uv tool install --python 3.14 --constraints constraints.txt .
+          uv tool dir --bin >> "$GITHUB_PATH"
+
+      - name: Run the installed command
+        run: |
+          translate-pdf-cli --version
+          # Rejecting a bad file loads the whole library without any service.
+          printf 'not a pdf' > bad.pdf
+          status=0
+          translate-pdf-cli translate --no-env-file -- bad.pdf out.pdf eng spa || status=$?
+          test "$status" -eq 3

@@ -1,0 +1,14 @@
+__pycache__/
+*.py[oc]
+.venv/
+build/
+dist/
+*.egg-info
+.mypy_cache/
+.ruff_cache/
+.idea/
+
+# Secrets and user documents must never be committed.
+.env
+*.pdf
+.coverage
