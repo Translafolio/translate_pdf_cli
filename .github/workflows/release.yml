@@ -24,7 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Set the VERSION_BUMP_TOKEN secret to a personal access token when main is
-      # protected, so the stable version commit can be pushed to it.
+      # protected, so the stable version commit can be pushed to it. Only the steps
+      # that fetch or push get it, as GIT_TOKEN, never the checks.
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +33,6 @@ jobs:
           # finds a version commit that an earlier attempt already pushed.
           ref: main
           fetch-depth: 0
-          token: ${{ secrets.VERSION_BUMP_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Set up uv
@@ -61,7 +61,7 @@ jobs:
         if: steps.stable.outputs.changed == 'true'
         env:
           GIT_TOKEN: ${{ secrets.VERSION_BUMP_TOKEN || github.token }}
-        run: bash .github/scripts/version.sh push refs/heads/main
+        run: bash .github/scripts/version.sh push HEAD:refs/heads/main
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
@@ -86,7 +86,6 @@ jobs:
         with:
           ref: develop
           fetch-depth: 0
-          token: ${{ secrets.VERSION_BUMP_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Set up uv
