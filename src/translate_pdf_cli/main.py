@@ -23,14 +23,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         # Imported late: the environment must be hardened before LiteLLM loads.
         from .arguments.utils.parser import parse_arguments
-        from .process.utils.env_file import load_env_file
 
-        arguments = parse_arguments(argv)
-        load_env_file(arguments.env_file, disabled=arguments.no_env_file)
+        request = parse_arguments(argv)
         with stdout_to_stderr():
             from .commands import run_command
 
-            details = run_command(arguments)
+            details = run_command(request)
     except CliError as error:
         return _fail(error.exit_code, str(error))
     except KeyboardInterrupt:

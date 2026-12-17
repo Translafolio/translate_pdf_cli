@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from translate_pdf_cli.arguments.model.arguments import Arguments
+from translate_pdf_cli.arguments.model.glossary_request import GlossaryRequest
+from translate_pdf_cli.arguments.model.series_request import SeriesRequest
+from translate_pdf_cli.arguments.model.translate_request import TranslateRequest
 from translate_pdf_cli.arguments.utils.parser import parse_arguments
 
 MANAGED_PREFIXES = ("TRANSLATE_PDF_", "LITELLM_", "DB_")
@@ -47,6 +49,24 @@ def source_pdf(tmp_path: Path) -> Path:
     return path
 
 
-def translate_arguments(*extra: str, output: str = "out.pdf") -> Arguments:
+def translate_request(*extra: str, output: str = "out.pdf") -> TranslateRequest:
     """Parse a translate command for in.pdf in the working directory."""
-    return parse_arguments(["translate", *extra, "--", "in.pdf", output, "jpn", "eng"])
+    request = parse_arguments(
+        ["translate", *extra, "--", "in.pdf", output, "jpn", "eng"]
+    )
+    assert isinstance(request, TranslateRequest)
+    return request
+
+
+def series_request(*argv: str) -> SeriesRequest:
+    """Parse a series command."""
+    request = parse_arguments(["series", *argv])
+    assert isinstance(request, SeriesRequest)
+    return request
+
+
+def glossary_request(*argv: str) -> GlossaryRequest:
+    """Parse a glossary command."""
+    request = parse_arguments(["glossary", *argv])
+    assert isinstance(request, GlossaryRequest)
+    return request

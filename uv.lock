@@ -1703,7 +1703,6 @@ name = "translate-pdf-cli"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
-    { name = "python-dotenv" },
     { name = "translate-pdf" },
 ]
 
@@ -1717,10 +1716,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "python-dotenv", specifier = ">=1.2.4" },
-    { name = "translate-pdf", git = "https://github.com/Translafolio/translate_pdf?rev=ae72a30352e035ea2b11c464d3d89ea4e01dd9ae" },
-]
+requires-dist = [{ name = "translate-pdf", git = "https://github.com/Translafolio/translate_pdf?rev=ae72a30352e035ea2b11c464d3d89ea4e01dd9ae" }]
 
 [package.metadata.requires-dev]
 dev = [
