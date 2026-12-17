@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
-"""Build SDK settings from arguments and environment variables."""
+"""Build SDK settings from a translate request and environment variables."""
 
 import os
 from importlib.resources import files
@@ -14,7 +14,7 @@ from translate_pdf.sdk.v1 import (
     TranslationProviderConfig,
 )
 
-from ...arguments.model.arguments import Arguments
+from ...arguments.model.translate_request import TranslateRequest
 from ...shared.errors.model.cli_error import CliError
 from ...shared.errors.model.exit_code import ExitCode
 from ..model.constant import FONTS_VARIABLE, ROLE_VARIABLE_PREFIX
@@ -38,7 +38,7 @@ def fonts_directory() -> Path:
     return directory
 
 
-def build_sdk_config(arguments: Arguments) -> SdkConfig:
+def build_sdk_config(arguments: TranslateRequest) -> SdkConfig:
     """Return validated settings; the SDK rejects insecure public endpoints.
 
     Raises:

@@ -4,12 +4,12 @@
 Options that were not given are left out, so that library defaults apply.
 """
 
-from ...arguments.model.arguments import Arguments
+from ...arguments.model.translate_request import TranslateRequest
 from ..model.ocr_options import OcrOptions
 from ..model.rendering_options import RenderingOptions
 
 
-def ocr_options(arguments: Arguments) -> OcrOptions:
+def ocr_options(arguments: TranslateRequest) -> OcrOptions:
     """Return the OCR options that were given."""
     options = OcrOptions()
     if arguments.ocr_dpi is not None:
@@ -25,7 +25,7 @@ def ocr_options(arguments: Arguments) -> OcrOptions:
     return options
 
 
-def rendering_options(arguments: Arguments) -> RenderingOptions:
+def rendering_options(arguments: TranslateRequest) -> RenderingOptions:
     """Return the rendering options that were given."""
     options = RenderingOptions()
     if arguments.background_color is not None:
