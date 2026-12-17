@@ -1,26 +1,20 @@
 # Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
-"""Parsed command line."""
+"""A request to translate one PDF."""
 
-import argparse
+from dataclasses import dataclass
 from pathlib import Path
 
-from translate_pdf.sdk.v1 import GlossaryTermKind, Language, OCRDpi, OcrProviderType
-
-from .command import Command
+from translate_pdf.sdk.v1 import Language, OCRDpi, OcrProviderType
 
 
-class Arguments(argparse.Namespace):
-    """Typed values of the parsed command line.
+@dataclass(frozen=True)
+class TranslateRequest:
+    """Values of the translate command.
 
-    Only the values of the chosen command are set. Optional tuning values are
-    None when not given, so that the library's own defaults apply.
+    Optional tuning values are None when not given, so that the library's own
+    defaults apply.
     """
 
-    command: Command
-    env_file: Path | None
-    no_env_file: bool
-
-    # translate
     input: Path
     output: Path
     source: Language
@@ -47,13 +41,3 @@ class Arguments(argparse.Namespace):
     preserve_style: bool | None
     translate_artwork_lettering: bool
     debug_overlay: bool
-
-    # series
-    title: str
-    aliases: list[str]
-
-    # glossary
-    glossary_series: str
-    term: str
-    translations: list[tuple[Language, str]]
-    kind: GlossaryTermKind

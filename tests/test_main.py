@@ -1,14 +1,15 @@
 # Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+import importlib
 import json
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
 
 import translate_pdf_cli.main
 from translate_pdf_cli import commands
-from translate_pdf_cli.arguments.model.arguments import Arguments
-from translate_pdf_cli.arguments.model.command import Command
+from translate_pdf_cli.arguments.model.series_request import SeriesRequest
 from translate_pdf_cli.main import main
 from translate_pdf_cli.shared.errors.model.cli_error import CliError
 from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
@@ -19,27 +20,20 @@ def _result(capfd: pytest.CaptureFixture[str]) -> dict[str, object]:
     return output
 
 
-def _handle_with(monkeypatch: pytest.MonkeyPatch, handler: object) -> None:
-    monkeypatch.setitem(commands.HANDLERS, Command.SERIES, handler)
-
-
 def test_success(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    Path(".env").write_text("APP_USER=from_file\n")
-    seen: list[Arguments] = []
+    seen: list[SeriesRequest] = []
 
-    def handler(arguments: Arguments) -> dict[str, object]:
-        import os
-
-        seen.append(arguments)
+    def handler(request: SeriesRequest) -> dict[str, object]:
+        seen.append(request)
         print("library noise")
-        return {"user": os.environ["APP_USER"]}
+        return {"ok": True}
 
-    _handle_with(monkeypatch, handler)
+    monkeypatch.setattr(commands, "save_series", handler)
     assert main(["series", "One Piece"]) == ExitCode.OK
-    assert _result(capfd) == {"status": "completed", "user": "from_file"}
-    assert seen[0].title == "One Piece"
+    assert _result(capfd) == {"status": "completed", "ok": True}
+    assert seen == [SeriesRequest(title="One Piece", aliases=())]
 
 
 @pytest.mark.parametrize(
@@ -61,17 +55,18 @@ def test_failures(
     code: int,
     message: str,
 ) -> None:
-    def handler(arguments: Arguments) -> dict[str, object]:
+    def handler(request: SeriesRequest) -> dict[str, object]:
         raise error
 
-    _handle_with(monkeypatch, handler)
-    assert main(["series", "--no-env-file", "One Piece"]) == code
+    monkeypatch.setattr(commands, "save_series", handler)
+    assert main(["series", "One Piece"]) == code
     assert _result(capfd) == {"status": "failed", "error": message}
 
 
-def test_missing_env_file(capfd: pytest.CaptureFixture[str]) -> None:
-    assert main(["series", "--env-file=missing.env", "S"]) == ExitCode.CONFIGURATION
-    assert _result(capfd) == {"status": "failed", "error": "Env file not found"}
+def test_dot_env_is_not_read(capfd: pytest.CaptureFixture[str]) -> None:
+    Path(".env").write_text("POSTGRES_DB=x\nAPP_USER=x\nAPP_PASSWORD=x\n")
+    assert main(["series", "One Piece"]) == ExitCode.CONFIGURATION
+    assert _result(capfd) == {"status": "failed", "error": "POSTGRES_DB is required"}
 
 
 def test_usage_error_exits() -> None:
@@ -86,6 +81,17 @@ def test_rejected_input_end_to_end(capfd: pytest.CaptureFixture[str]) -> None:
     assert _result(capfd) == {"status": "failed", "error": "Input is not a PDF"}
 
 
+def test_library_loads_only_after_hardening(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Imported afresh; monkeypatch puts the loaded modules back afterwards.
+    prefixes = ("translate_pdf", "litellm")
+    for name in [name for name in sys.modules if name.startswith(prefixes)]:
+        monkeypatch.delitem(sys.modules, name)
+    importlib.import_module("translate_pdf_cli.main")
+    assert not [
+        name for name in sys.modules if name.startswith(("litellm", "translate_pdf."))
+    ]
+
+
 def test_module_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(translate_pdf_cli.main, "main", lambda: 0)
     with pytest.raises(SystemExit) as raised:
@@ -94,7 +100,5 @@ def test_module_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_module_import_does_not_run() -> None:
-    import importlib
-
     module = importlib.import_module("translate_pdf_cli.__main__")
     assert module.main is translate_pdf_cli.main.main

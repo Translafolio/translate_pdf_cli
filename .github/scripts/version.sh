@@ -5,10 +5,21 @@
 #   beta               beta-release.yml: pick a beta number that is not released yet
 #   pull-request       pull-request-develop.yml: bump the version and check it
 #   differs-from-main  pull-request-build.yml: the version must change
+#   push REF           push HEAD to REF, after the checks have passed
 #
 # The job conditions of release.yml and beta-release.yml match the messages of the
 # version commits made here.
 set -eo pipefail
+
+# Checkouts keep no credentials, so that code run by the checks cannot read them.
+# Only the git commands of this script authenticate, with GIT_TOKEN from the
+# calling step's environment.
+if [[ -n "${GIT_TOKEN:-}" ]]; then
+  export GIT_CONFIG_COUNT=1
+  export GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL:-https://github.com}/.extraheader"
+  GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GIT_TOKEN" | base64 -w0)"
+  export GIT_CONFIG_VALUE_0
+fi
 
 # project.version of the pyproject.toml given on stdin.
 read_version() {
@@ -40,9 +51,10 @@ branch_target() {
   esac
 }
 
-# --bump stable only succeeds when the version is a pre-release.
+# --bump stable only succeeds when the version is a pre-release. --frozen keeps uv
+# from locking, which could run a build backend of the checked-out code.
 is_prerelease() {
-  uv version --bump stable --dry-run --short >/dev/null 2>&1
+  uv version --bump stable --dry-run --short --frozen >/dev/null 2>&1
 }
 
 output() {
@@ -224,6 +236,10 @@ differs_from_main() {
   fi
 }
 
+push_ref() {
+  git push origin "HEAD:$1"
+}
+
 main() {
   case "$1" in
     stable) stable ;;
@@ -231,6 +247,7 @@ main() {
     beta) beta ;;
     pull-request) pull_request ;;
     differs-from-main) differs_from_main ;;
+    push) push_ref "$2" ;;
     *)
       echo "Unknown command: $1" >&2
       exit 2

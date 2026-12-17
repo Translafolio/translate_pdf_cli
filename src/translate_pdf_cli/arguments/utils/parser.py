@@ -8,18 +8,22 @@ from pathlib import Path
 
 from translate_pdf.sdk.v1 import GlossaryTermKind, Language, OCRDpi, OcrProviderType
 
-from ..model.arguments import Arguments
 from ..model.command import Command
+from ..model.glossary_request import GlossaryRequest
+from ..model.parsed_arguments import ParsedArguments
+from ..model.request import Request
+from ..model.series_request import SeriesRequest
+from ..model.translate_request import TranslateRequest
 from . import value_types
 
 PROGRAM = "translate-pdf-cli"
 ENVIRONMENT_HELP = (
-    "Credentials and model settings come from environment variables, or from a "
-    ".env file in the working directory. Put -- before values that are not trusted."
+    "Credentials and model settings come from environment variables. "
+    "Put -- before values that are not trusted."
 )
 
 
-def parse_arguments(argv: Sequence[str] | None) -> Arguments:
+def parse_arguments(argv: Sequence[str] | None) -> Request:
     """Parse the command line, exiting with code 2 on invalid usage."""
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
@@ -35,10 +39,8 @@ def parse_arguments(argv: Sequence[str] | None) -> Arguments:
         ),
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
-    common = _common_options()
     translate = commands.add_parser(
         Command.TRANSLATE,
-        parents=[common],
         help="translate one PDF",
         description="Translate one PDF.",
         epilog=ENVIRONMENT_HELP,
@@ -47,7 +49,6 @@ def parse_arguments(argv: Sequence[str] | None) -> Arguments:
     _add_translate_arguments(translate)
     series = commands.add_parser(
         Command.SERIES,
-        parents=[common],
         help="register a series or add aliases to it",
         description="Register a series, or add alternative titles to a known one.",
         allow_abbrev=False,
@@ -63,7 +64,6 @@ def parse_arguments(argv: Sequence[str] | None) -> Arguments:
     )
     glossary = commands.add_parser(
         Command.GLOSSARY,
-        parents=[common],
         help="store a glossary term of a series",
         description=(
             "Store a series term and its translation per target language. "
@@ -72,31 +72,55 @@ def parse_arguments(argv: Sequence[str] | None) -> Arguments:
         allow_abbrev=False,
     )
     _add_glossary_arguments(glossary)
-    arguments = parser.parse_args(argv, Arguments())
-    # Subparsers store the plain name.
-    arguments.command = Command(arguments.command)
-    if (
-        arguments.command is Command.TRANSLATE
-        and arguments.keep_intermediate
-        and arguments.artifacts is None
-    ):
-        translate.error("--keep-intermediate requires --artifacts")
-    return arguments
+    parsed = parser.parse_args(argv, ParsedArguments())
+    command = Command(parsed.command)
+    if command is Command.TRANSLATE:
+        if parsed.keep_intermediate and parsed.artifacts is None:
+            translate.error("--keep-intermediate requires --artifacts")
+        return _translate_request(parsed)
+    if command is Command.SERIES:
+        return SeriesRequest(title=parsed.title, aliases=tuple(parsed.aliases))
+    translations = dict(parsed.translations)
+    if len(translations) != len(parsed.translations):
+        glossary.error("give one --translation per language")
+    return GlossaryRequest(
+        series=parsed.glossary_series,
+        source=parsed.source,
+        term=parsed.term,
+        translations=translations,
+        kind=parsed.kind,
+    )
 
 
-def _common_options() -> argparse.ArgumentParser:
-    common = argparse.ArgumentParser(add_help=False)
-    env = common.add_mutually_exclusive_group()
-    env.add_argument(
-        "--env-file",
-        type=Path,
-        metavar="PATH",
-        help="read settings from this file instead of ./.env",
+def _translate_request(parsed: ParsedArguments) -> TranslateRequest:
+    return TranslateRequest(
+        input=parsed.input,
+        output=parsed.output,
+        source=parsed.source,
+        target=parsed.target,
+        force=parsed.force,
+        no_cache=parsed.no_cache,
+        pages=parsed.pages,
+        series=parsed.series,
+        skip_translation=parsed.skip_translation,
+        artifacts=parsed.artifacts,
+        keep_intermediate=parsed.keep_intermediate,
+        ocr_provider=parsed.ocr_provider,
+        ocr_dpi=parsed.ocr_dpi,
+        ocr_workers=parsed.ocr_workers,
+        min_text_length=parsed.min_text_length,
+        min_drawings=parsed.min_drawings,
+        min_image_coverage=parsed.min_image_coverage,
+        background_color=parsed.background_color,
+        background_opacity=parsed.background_opacity,
+        text_color=parsed.text_color,
+        font_family=parsed.font_family,
+        font_size=parsed.font_size,
+        box_padding=parsed.box_padding,
+        preserve_style=parsed.preserve_style,
+        translate_artwork_lettering=parsed.translate_artwork_lettering,
+        debug_overlay=parsed.debug_overlay,
     )
-    env.add_argument(
-        "--no-env-file", action="store_true", help="do not read any .env file"
-    )
-    return common
 
 
 def _add_translate_arguments(parser: argparse.ArgumentParser) -> None:

@@ -10,7 +10,6 @@ authors = [{ name = "Jhonatan Nunez" }]
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "python-dotenv>=1.2.4",
     # Tag v1.2.4, pinned to its commit because a tag can be moved. Added with
     # `uv add --raw`, which keeps the reference where pip can read it too.
     "translate-pdf @ git+https://github.com/Translafolio/translate_pdf@ae72a30352e035ea2b11c464d3d89ea4e01dd9ae",

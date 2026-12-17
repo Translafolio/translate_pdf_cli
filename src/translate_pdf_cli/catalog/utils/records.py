@@ -3,37 +3,36 @@
 
 from translate_pdf.sdk.v1 import DatabaseConfig, TranslationSDK
 
-from ...arguments.model.arguments import Arguments
+from ...arguments.model.glossary_request import GlossaryRequest
+from ...arguments.model.series_request import SeriesRequest
 from ...shared.errors.model.cli_error import CliError
 from ...shared.errors.model.exit_code import ExitCode
+from ...shared.errors.utils.library_error import raised_by_library
 
 
-def save_series(arguments: Arguments) -> dict[str, object]:
+def save_series(request: SeriesRequest) -> dict[str, object]:
     """Register a series, or add aliases to a registered one."""
     sdk = _sdk()
     try:
-        sdk.save_series(arguments.title, arguments.aliases)
+        sdk.save_series(request.title, request.aliases)
     except ValueError as error:
-        raise CliError(ExitCode.INPUT_REJECTED, str(error)) from None
+        raise _rejected(error) from None
     return {}
 
 
-def save_glossary_term(arguments: Arguments) -> dict[str, object]:
+def save_glossary_term(request: GlossaryRequest) -> dict[str, object]:
     """Store one term of a series and its translations."""
-    translations = dict(arguments.translations)
-    if len(translations) != len(arguments.translations):
-        raise CliError(ExitCode.INPUT_REJECTED, "One --translation per language")
     sdk = _sdk()
     try:
         sdk.save_glossary_term(
-            arguments.glossary_series,
-            arguments.source,
-            arguments.term,
-            translations,
-            arguments.kind,
+            request.series,
+            request.source,
+            request.term,
+            request.translations,
+            request.kind,
         )
     except ValueError as error:
-        raise CliError(ExitCode.INPUT_REJECTED, str(error)) from None
+        raise _rejected(error) from None
     return {}
 
 
@@ -43,3 +42,10 @@ def _sdk() -> TranslationSDK:
     except RuntimeError as error:
         # These messages name the missing setting and never echo a value.
         raise CliError(ExitCode.CONFIGURATION, str(error)) from None
+
+
+def _rejected(error: ValueError) -> BaseException:
+    """Return the error to raise: the library's own message, or the original."""
+    if not raised_by_library(error):
+        return error
+    return CliError(ExitCode.INPUT_REJECTED, str(error))

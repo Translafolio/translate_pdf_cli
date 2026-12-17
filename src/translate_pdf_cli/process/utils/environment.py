@@ -6,7 +6,8 @@ import os
 
 def harden_environment() -> None:
     """Set safe library defaults. Call before LiteLLM is imported."""
-    # Otherwise LiteLLM loads any .env file it finds; this CLI loads one itself.
+    # Otherwise LiteLLM loads any .env file it finds. Settings come only from
+    # the environment of the process.
     os.environ["LITELLM_MODE"] = "PRODUCTION"
     # Use the bundled price list instead of downloading one at startup.
     os.environ["LITELLM_LOCAL_MODEL_COST_MAP"] = "True"
