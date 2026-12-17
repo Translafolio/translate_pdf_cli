@@ -108,4 +108,4 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         parse_arguments(["--version"])
     assert raised.value.code == 0
-    assert "(translate-pdf 1.2.4)" in capsys.readouterr().out
+    assert "(translate-pdf 1.2.5)" in capsys.readouterr().out

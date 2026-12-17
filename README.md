@@ -1,7 +1,10 @@
 # translate-pdf-cli
 
-CLI for [translate-pdf](https://github.com/Translafolio/translate_pdf) v1.2.4.
+CLI for [translate-pdf](https://github.com/Translafolio/translate_pdf) v1.2.5.
 Run it as a separate program; do not import it.
+
+See the [usage guide](docs/usage-guide.md) for configuration, every command and
+option, recipes, error handling and troubleshooting.
 
 ## Requirements
 
@@ -13,10 +16,11 @@ Run it as a separate program; do not import it.
 ## Install
 
 ```bash
-uv tool install --python 3.14 git+https://github.com/Translafolio/translate_pdf_cli@v0.2.0
+uv tool install --python 3.14 git+https://github.com/Translafolio/translate_pdf_cli@main
 ```
 
-From a clone: `uv tool install --python 3.14 .`
+`main` holds the latest stable release. Run the same command with `--reinstall`
+to update. From a clone: `uv tool install --python 3.14 .`
 
 ## Commands
 
