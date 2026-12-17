@@ -48,9 +48,8 @@ Unset options keep the library defaults.
 
 ## Configuration
 
-Settings come from environment variables. A `.env` file in the working directory
-is read too; `--env-file PATH` reads another file instead, `--no-env-file` reads
-none. Real environment variables win over the file.
+Settings come only from environment variables, set system-wide or for one run.
+No `.env` file is read.
 
 | Variable | Purpose |
 | --- | --- |
@@ -77,18 +76,16 @@ Each model role has its own variables, `TRANSLATE_PDF_<ROLE>_<SETTING>`:
 | `API_KEY` | Overrides `API_KEY_LLM` |
 | `CONTEXT_WINDOW_TOKENS`, `MAX_OUTPUT_TOKENS` | Token limits |
 
-```dotenv
-POSTGRES_DB=translate
-APP_USER=app
-APP_PASSWORD=change-me
-TRANSLATE_PDF_TRANSLATION_MODEL=deepseek/deepseek-chat
-TRANSLATE_PDF_TRANSLATION_API_KEY=sk-...
-TRANSLATE_PDF_LETTERING_MODEL=ollama_chat/gemma4:12b
+```powershell
+$env:TRANSLATE_PDF_TRANSLATION_MODEL = "deepseek/deepseek-chat"
+$env:TRANSLATE_PDF_TRANSLATION_API_KEY = "sk-..."
+translate-pdf-cli translate -- in.pdf out.pdf jpn eng
 ```
 
 ## Output
 
-Standard output is one JSON line; logs go to standard error.
+Standard output is one JSON line; logs go to standard error. The CLI sets no
+timeout or memory limit: the caller should.
 
 ```json
 {"status": "completed", "pages": 2, "cache_hit": false, "document_id": 7, "run_id": 9}
@@ -99,7 +96,7 @@ Standard output is one JSON line; logs go to standard error.
 | --- | --- |
 | 0 | Done |
 | 1 | Failed |
-| 2 | Invalid usage (message on standard error only) |
+| 2 | Invalid usage; argument syntax errors print to standard error only |
 | 3 | Input rejected |
 | 4 | Output cannot be written |
 | 5 | Invalid configuration |
@@ -116,6 +113,11 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
 Branches follow the translate-pdf flow: work goes to `develop` through
 `feature/*` or `fix/*` branches, and each merge publishes a beta pre-release.
 Merging `develop` into `main` publishes the stable release.
+
+The `VERSION_BUMP_TOKEN` secret, needed when `main` is protected, should be a
+fine-grained token for this repository only, with Contents: read and write.
+Workflows never store it in the checkout; only `.github/scripts/version.sh`
+uses it.
 
 ## Copyright
 
