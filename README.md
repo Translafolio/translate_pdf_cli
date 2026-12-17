@@ -1,7 +1,10 @@
 # translate-pdf-cli
 
-CLI for [translate-pdf](https://github.com/Translafolio/translate_pdf) v1.2.4.
+CLI for [translate-pdf](https://github.com/Translafolio/translate_pdf) v1.2.5.
 Run it as a separate program; do not import it.
+
+See the [usage guide](docs/usage-guide.md) for configuration, every command and
+option, recipes, error handling and troubleshooting.
 
 ## Requirements
 
@@ -13,12 +16,11 @@ Run it as a separate program; do not import it.
 ## Install
 
 ```bash
-uv tool install --python 3.14 \
-  --constraints https://raw.githubusercontent.com/Translafolio/translate_pdf_cli/v0.2.0/constraints.txt \
-  git+https://github.com/Translafolio/translate_pdf_cli@v0.2.0
+uv tool install --python 3.14 git+https://github.com/Translafolio/translate_pdf_cli@main
 ```
 
-From a clone: `uv tool install --python 3.14 --constraints constraints.txt .`
+`main` holds the latest stable release. Run the same command with `--reinstall`
+to update. From a clone: `uv tool install --python 3.14 .`
 
 ## Commands
 
@@ -110,12 +112,6 @@ timeout or memory limit: the caller should.
 uv sync --group dev
 uv run pytest --cov=translate_pdf_cli --cov-branch --cov-fail-under=100
 uv run ruff check . && uv run ruff format --check . && uv run mypy src tests
-```
-
-After changing dependencies, regenerate `constraints.txt`:
-
-```bash
-uv export --frozen --no-hashes --no-dev --no-emit-project --no-emit-package translate-pdf --no-annotate -o constraints.txt
 ```
 
 Branches follow the translate-pdf flow: work goes to `develop` through

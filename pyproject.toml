@@ -1,6 +1,6 @@
 [project]
 name = "translate-pdf-cli"
-version = "0.2.0"
+version = "0.2.1b1"
 description = "Command-line interface for translate-pdf, meant to be run as a separate program."
 readme = "README.md"
 license = "LicenseRef-Proprietary"
@@ -10,9 +10,9 @@ authors = [{ name = "Jhonatan Nunez" }]
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    # Tag v1.2.4, pinned to its commit because a tag can be moved. Added with
-    # `uv add --raw`, which keeps the reference where pip can read it too.
-    "translate-pdf @ git+https://github.com/Translafolio/translate_pdf@ae72a30352e035ea2b11c464d3d89ea4e01dd9ae",
+    # Release v1.2.5 wheel, pinned to its SHA-256 because a release asset can
+    # be replaced. Written as a direct reference, which pip can read too.
+    "translate-pdf @ https://github.com/Translafolio/translate_pdf/releases/download/v1.2.5/translate_pdf-1.2.5-py3-none-any.whl#sha256=73c3676afa854ba3eed55866806afde78d6ff248f21d7e6d0508bacffd383cd5",
 ]
 
 [project.scripts]
