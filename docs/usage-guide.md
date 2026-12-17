@@ -738,9 +738,15 @@ import subprocess
 
 result = subprocess.run(
     [
-        "translate-pdf-cli", "translate",
-        "--series", series_title,
-        "--", input_path, output_path, "jpn", "eng",
+        "translate-pdf-cli",
+        "translate",
+        "--series",
+        series_title,
+        "--",
+        input_path,
+        output_path,
+        "jpn",
+        "eng",
     ],
     capture_output=True,
     text=True,
