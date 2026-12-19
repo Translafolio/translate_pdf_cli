@@ -1,5 +1,16 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Argument settings."""
+
+PROGRAM = "translate-pdf-cli"
+EXAMPLES = """examples:
+  translate-pdf-cli translate chapter.pdf --from ja --to en
+  translate-pdf-cli translate *.pdf --from ja --to es --output-dir translated
+  translate-pdf-cli glossary add "One Piece" エルバフ --from ja --to en=Elbaph"""
+ENVIRONMENT_HELP = (
+    "The database is set with the POSTGRES_DB, APP_USER and APP_PASSWORD "
+    "environment variables, and the model key with API_KEY_LLM."
+)
 
 # Library setting names whose values come from these options, used to name the
 # option when the library rejects a value.

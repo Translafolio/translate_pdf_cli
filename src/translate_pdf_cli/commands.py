@@ -1,19 +1,44 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Run the requested command."""
 
-from .arguments.model.request import Request
-from .arguments.model.series_request import SeriesRequest
-from .arguments.model.translate_request import TranslateRequest
-from .catalog.utils.records import save_glossary_term, save_series
-from .translation.utils.runner import run_translation
+from typing import assert_never
+
+from .arguments.model.arguments import Arguments
+from .arguments.model.command import Command
+from .catalog.utils.languages import show_languages
+from .shared.report.model.report import Report
 
 
-def run_command(request: Request) -> dict[str, object]:
-    """Run the command and return the details of its JSON result."""
-    match request:
-        case TranslateRequest():
-            return run_translation(request)
-        case SeriesRequest():
-            return save_series(request)
+def run_command(arguments: Arguments) -> Report:
+    """Run the command and return its result.
+
+    The commands that load LiteLLM, which takes seconds, are imported only
+    when they run.
+    """
+    match arguments.command:
+        case Command.TRANSLATE:
+            from .translation.utils.runner import translate_documents
+
+            return translate_documents(arguments)
+        case Command.SERIES_ADD:
+            from .catalog.utils.series import add_series
+
+            return add_series(arguments)
+        case Command.SERIES_LIST:
+            from .catalog.utils.series import show_series
+
+            return show_series()
+        case Command.GLOSSARY_ADD:
+            from .catalog.utils.glossary import add_glossary_term
+
+            return add_glossary_term(arguments)
+        case Command.GLOSSARY_LIST:
+            from .catalog.utils.glossary import show_glossary
+
+            return show_glossary(arguments)
+        case Command.LANGUAGES:
+            return show_languages()
         case _:
-            return save_glossary_term(request)
+            # mypy reports a command that has no case above.
+            assert_never(arguments.command)

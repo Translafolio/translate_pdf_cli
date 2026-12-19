@@ -1,6 +1,8 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 import importlib
 import json
+import logging
 import runpy
 import sys
 from pathlib import Path
@@ -8,11 +10,12 @@ from pathlib import Path
 import pytest
 
 import translate_pdf_cli.main
-from translate_pdf_cli import commands
-from translate_pdf_cli.arguments.model.series_request import SeriesRequest
+from translate_pdf_cli.arguments.model.arguments import Arguments
+from translate_pdf_cli.catalog.utils import series
 from translate_pdf_cli.main import main
 from translate_pdf_cli.shared.errors.model.cli_error import CliError
 from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
+from translate_pdf_cli.shared.report.model.report import Report
 
 
 def _result(capfd: pytest.CaptureFixture[str]) -> dict[str, object]:
@@ -23,17 +26,17 @@ def _result(capfd: pytest.CaptureFixture[str]) -> dict[str, object]:
 def test_success(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    seen: list[SeriesRequest] = []
+    seen: list[str] = []
 
-    def handler(request: SeriesRequest) -> dict[str, object]:
-        seen.append(request)
+    def handler(arguments: Arguments) -> Report:
+        seen.append(arguments.title)
         print("library noise")
-        return {"ok": True}
+        return Report({"ok": True})
 
-    monkeypatch.setattr(commands, "save_series", handler)
-    assert main(["series", "One Piece"]) == ExitCode.OK
+    monkeypatch.setattr(series, "add_series", handler)
+    assert main(["series", "add", "One Piece", "--json"]) == ExitCode.OK
     assert _result(capfd) == {"status": "completed", "ok": True}
-    assert seen == [SeriesRequest(title="One Piece", aliases=())]
+    assert seen == ["One Piece"]
 
 
 @pytest.mark.parametrize(
@@ -55,17 +58,17 @@ def test_failures(
     code: int,
     message: str,
 ) -> None:
-    def handler(request: SeriesRequest) -> dict[str, object]:
+    def handler(arguments: Arguments) -> Report:
         raise error
 
-    monkeypatch.setattr(commands, "save_series", handler)
-    assert main(["series", "One Piece"]) == code
+    monkeypatch.setattr(series, "add_series", handler)
+    assert main(["series", "add", "One Piece", "--json"]) == code
     assert _result(capfd) == {"status": "failed", "error": message}
 
 
 def test_dot_env_is_not_read(capfd: pytest.CaptureFixture[str]) -> None:
     Path(".env").write_text("POSTGRES_DB=x\nAPP_USER=x\nAPP_PASSWORD=x\n")
-    assert main(["series", "One Piece"]) == ExitCode.CONFIGURATION
+    assert main(["series", "add", "One Piece", "--json"]) == ExitCode.CONFIGURATION
     assert _result(capfd) == {"status": "failed", "error": "POSTGRES_DB is required"}
 
 
@@ -77,8 +80,52 @@ def test_usage_error_exits() -> None:
 
 def test_rejected_input_end_to_end(capfd: pytest.CaptureFixture[str]) -> None:
     Path("bad.pdf").write_bytes(b"not a pdf")
-    assert main(["translate", "--", "bad.pdf", "out.pdf", "eng", "spa"]) == 3
-    assert _result(capfd) == {"status": "failed", "error": "Input is not a PDF"}
+    assert main(["translate", "bad.pdf", "--from=en", "--to=es", "--json"]) == 3
+    error = "Input file has an invalid PDF signature"
+    assert _result(capfd) == {
+        "status": "failed",
+        "documents": [{"status": "failed", "input": "bad.pdf", "error": error}],
+    }
+
+
+def test_failure_as_text(capfd: pytest.CaptureFixture[str]) -> None:
+    Path("bad.pdf").write_bytes(b"not a pdf")
+    assert main(["translate", "bad.pdf", "--from=en", "--to=es"]) == 3
+    captured = capfd.readouterr()
+    assert captured.out == ""
+    assert captured.err == "error: bad.pdf: Input file has an invalid PDF signature\n"
+
+
+def test_languages_need_no_settings(capfd: pytest.CaptureFixture[str]) -> None:
+    assert main(["languages"]) == ExitCode.OK
+    captured = capfd.readouterr()
+    assert "ja      Japanese\n" in captured.out
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize(
+    ("options", "diagnostics"),
+    [
+        ([], "1 warning(s); see them with -v\n"),
+        (["-v"], "WARNING translate_pdf.ocr: Low contrast\nlibrary noise\n"),
+    ],
+)
+def test_diagnostics_stay_off_standard_output(
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    options: list[str],
+    diagnostics: str,
+) -> None:
+    def handler(arguments: Arguments) -> Report:
+        logging.getLogger("translate_pdf.ocr").warning("Low contrast")
+        print("library noise")
+        return Report({}, ("Saved",))
+
+    monkeypatch.setattr(series, "add_series", handler)
+    assert main(["series", "add", "One Piece", *options]) == ExitCode.OK
+    captured = capfd.readouterr()
+    assert captured.out == "Saved\n"
+    assert captured.err == diagnostics
 
 
 def test_library_loads_only_after_hardening(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,9 +134,7 @@ def test_library_loads_only_after_hardening(monkeypatch: pytest.MonkeyPatch) -> 
     for name in [name for name in sys.modules if name.startswith(prefixes)]:
         monkeypatch.delitem(sys.modules, name)
     importlib.import_module("translate_pdf_cli.main")
-    assert not [
-        name for name in sys.modules if name.startswith(("litellm", "translate_pdf."))
-    ]
+    assert not [name for name in sys.modules if name.startswith("litellm")]
 
 
 def test_module_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:

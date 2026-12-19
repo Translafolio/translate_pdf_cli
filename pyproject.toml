@@ -1,15 +1,16 @@
 [project]
 name = "translate-pdf-cli"
-version = "0.2.1"
-description = "Command-line interface for translate-pdf, meant to be run as a separate program."
+version = "0.2.2b1"
+description = "Translate PDFs from the command line, with OCR, series glossaries and matched lettering."
 readme = "README.md"
-license = "LicenseRef-Proprietary"
-license-files = ["COPYRIGHT"]
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 authors = [{ name = "Jhonatan Nunez" }]
 # Makes PyPI reject any upload of this package.
 classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "psycopg2>=2.9.13",
     # Release v1.2.5 wheel, pinned to its SHA-256 because a release asset can
     # be replaced. Written as a direct reference, which pip can read too.
     "translate-pdf @ https://github.com/Translafolio/translate_pdf/releases/download/v1.2.5/translate_pdf-1.2.5-py3-none-any.whl#sha256=73c3676afa854ba3eed55866806afde78d6ff248f21d7e6d0508bacffd383cd5",

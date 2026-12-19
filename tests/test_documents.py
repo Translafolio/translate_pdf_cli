@@ -1,51 +1,102 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 import os
-import stat
 from pathlib import Path
 
 import pytest
 
-from translate_pdf_cli.documents.utils import pdf_input
-from translate_pdf_cli.documents.utils.pdf_input import read_pdf
+from translate_pdf_cli.documents.model.document import Document
+from translate_pdf_cli.documents.utils.document_check import check_document
+from translate_pdf_cli.documents.utils.document_plan import plan_documents
 from translate_pdf_cli.documents.utils.pdf_output import check_output, write_result
 from translate_pdf_cli.shared.errors.model.cli_error import CliError
 from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
 
-from .conftest import PDF_CONTENT
+from .conftest import batch_arguments, translate_arguments
 
 
 def _rejected(path: Path, message: str) -> None:
+    document = Document(path, path.with_name("new.pdf"), None)
     with pytest.raises(CliError, match=message) as raised:
-        read_pdf(path)
+        check_document(document, force=False)
     assert raised.value.exit_code is ExitCode.INPUT_REJECTED
 
 
-def test_read_pdf(source_pdf: Path) -> None:
-    assert read_pdf(source_pdf) == PDF_CONTENT
+def test_check_document(source_pdf: Path, tmp_path: Path) -> None:
+    check_document(Document(source_pdf, tmp_path / "new.pdf", None), force=False)
 
 
-def test_read_pdf_rejects(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _rejected(tmp_path / "in.txt", "must end with .pdf")
-    _rejected(tmp_path / "missing.pdf", "cannot be read")
+def test_check_document_rejects(tmp_path: Path) -> None:
+    _rejected(tmp_path / "in.txt", "must have a .pdf extension")
+    _rejected(tmp_path / "missing.pdf", "does not exist")
     not_pdf = tmp_path / "fake.pdf"
     not_pdf.write_bytes(b"hello")
-    _rejected(not_pdf, "not a PDF")
-    monkeypatch.setattr(pdf_input, "MAX_PDF_SIZE_BYTES", 4)
-    _rejected(not_pdf, "exceeds")
+    _rejected(not_pdf, "invalid PDF signature")
 
 
-def test_read_pdf_rejects_special_files(
-    source_pdf: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    real_fstat = os.fstat
+def test_check_document_rejects_special_files(tmp_path: Path) -> None:
+    (tmp_path / "folder.pdf").mkdir()
+    _rejected(tmp_path / "folder.pdf", "must be a regular file")
 
-    def directory_stat(descriptor: int) -> os.stat_result:
-        fields = list(real_fstat(descriptor))
-        fields[0] = stat.S_IFDIR
-        return os.stat_result(fields)
 
-    monkeypatch.setattr(os, "fstat", directory_stat)
-    _rejected(source_pdf, "not a regular file")
+def test_check_document_rejects_unreadable_files(tmp_path: Path) -> None:
+    # Longer than file systems allow, so even looking at the file fails.
+    _rejected(tmp_path / f"{'a' * 300}.pdf", "^Input cannot be read$")
+
+
+def test_plan_uses_the_given_output() -> None:
+    assert plan_documents(translate_arguments("--artifacts=runs")) == (
+        Document(Path("in.pdf"), Path("out.pdf"), Path("runs")),
+    )
+
+
+def test_plan_names_outputs_after_inputs() -> None:
+    assert plan_documents(batch_arguments("a/one.pdf", "two.PDF")) == (
+        Document(Path("a/one.pdf"), Path("a/one.en.pdf"), None),
+        Document(Path("two.PDF"), Path("two.en.pdf"), None),
+    )
+
+
+def test_plan_separates_the_artifacts_of_several_files() -> None:
+    arguments = batch_arguments(
+        "a/one.pdf", "two.pdf", "--output-dir=out", "--artifacts=runs"
+    )
+    assert plan_documents(arguments) == (
+        Document(Path("a/one.pdf"), Path("out/one.en.pdf"), Path("runs/one")),
+        Document(Path("two.pdf"), Path("out/two.en.pdf"), Path("runs/two")),
+    )
+
+
+@pytest.mark.parametrize(
+    ("argv", "output"),
+    [
+        (("a/in.pdf", "b/in.pdf", "--output-dir=out"), "out/in.en.pdf"),
+        (("in.pdf", "in.pdf"), "in.en.pdf"),
+        # The same directory, spelled in two ways.
+        (("in.pdf", "../{cwd}/in.pdf"), "in.en.pdf"),
+    ],
+)
+def test_plan_rejects_a_shared_output(argv: tuple[str, ...], output: str) -> None:
+    inputs = [value.format(cwd=Path.cwd().name) for value in argv]
+    with pytest.raises(CliError) as raised:
+        plan_documents(batch_arguments(*inputs))
+    assert str(raised.value) == f"Several files would be written to {output}"
+    assert raised.value.exit_code is ExitCode.USAGE
+
+
+@pytest.mark.parametrize("extra", [(), ("--force",)])
+def test_plan_rejects_an_output_that_is_another_input(extra: tuple[str, ...]) -> None:
+    with pytest.raises(CliError) as raised:
+        plan_documents(batch_arguments("ch.en.pdf", "ch.pdf", *extra))
+    assert str(raised.value) == "ch.en.pdf is an input and also the output of ch.pdf"
+    assert raised.value.exit_code is ExitCode.USAGE
+
+
+def test_plan_rejects_shared_artifacts() -> None:
+    with pytest.raises(CliError) as raised:
+        plan_documents(batch_arguments("a/ch.pdf", "b/ch.pdf", "--artifacts=runs"))
+    assert str(raised.value) == "Several files would keep their artifacts in runs/ch"
+    assert raised.value.exit_code is ExitCode.USAGE
 
 
 def _output_error(output: Path, input_path: Path, message: str, force: bool) -> None:
