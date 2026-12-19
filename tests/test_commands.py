@@ -53,3 +53,9 @@ def test_lists_series(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_lists_languages() -> None:
     assert run_command(parse_arguments(["languages"])) == show_languages()
+
+
+def test_unknown_command_fails() -> None:
+    # One that was added without a case must not run another command.
+    with pytest.raises(AssertionError, match="future command"):
+        run_command(Arguments(command="future command"))

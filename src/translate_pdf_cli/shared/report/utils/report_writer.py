@@ -6,6 +6,7 @@ import json
 import sys
 
 from ...errors.model.exit_code import ExitCode
+from ...text.utils.printable_text import printable
 from ..model.report import Report
 
 
@@ -16,6 +17,6 @@ def write_report(report: Report, *, as_json: bool) -> None:
         print(json.dumps({"status": status, **report.data}))
         return
     for line in report.lines:
-        print(line)
+        print(printable(line))
     for error in report.errors:
-        print(f"error: {error}", file=sys.stderr)
+        print(f"error: {printable(error)}", file=sys.stderr)

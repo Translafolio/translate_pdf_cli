@@ -3,15 +3,30 @@
 from collections.abc import Callable
 
 import pytest
-from litellm.exceptions import AuthenticationError
+from litellm.exceptions import AuthenticationError, NotFoundError
 from psycopg2 import OperationalError
 from psycopg2.errors import UndefinedTable
 from translate_pdf.sdk.v1 import DatabaseConfig, LlmConfig
 from translate_pdf.shared.pdf.model.pdf_validation_error import PdfValidationError
+from translate_pdf.translate.model.translation_request_context import (
+    TranslationRequestContext,
+)
+from translate_pdf.translate.model.translation_request_error import (
+    TranslationRequestError,
+)
+from translate_pdf.translate.model.translation_response_error import (
+    TranslationResponseError,
+)
+from translate_pdf.translate.utils.error_details import (
+    format_translation_request_error,
+)
 
 from translate_pdf_cli.arguments.utils.option_names import with_option_name
 from translate_pdf_cli.shared.errors.model.cli_error import CliError
 from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
+from translate_pdf_cli.shared.errors.utils.provider_message import (
+    without_provider_message,
+)
 from translate_pdf_cli.shared.errors.utils.safe_errors import (
     raised_by_library,
     safe_errors,
@@ -22,7 +37,11 @@ DATABASE_UNREACHABLE = (
     "APP_USER and APP_PASSWORD"
 )
 MODEL_REQUEST_FAILED = (
-    "Model request failed: AuthenticationError; check the model name, its "
+    "Model request failed: AuthenticationError (HTTP 401); check the model name, its "
+    "endpoint and its API key"
+)
+MODEL_NOT_FOUND = (
+    "Model request failed: NotFoundError (HTTP 404); check the model name, its "
     "endpoint and its API key"
 )
 
@@ -112,3 +131,64 @@ def test_safe_errors_keep_expected_failures() -> None:
     with pytest.raises(CliError) as raised, safe_errors():
         raise error
     assert raised.value is error
+
+
+def _request_error(cause: Exception) -> TranslationRequestError:
+    """Build the error as translate-pdf does, so a change of its wording is seen."""
+    context = TranslationRequestContext(
+        page_number=3,
+        batch_number=1,
+        total_batches=2,
+        request_number=1,
+        split_path="root",
+        span_count=4,
+        estimated_input_tokens=10,
+        estimated_output_tokens=10,
+        elapsed_seconds=1.5,
+        provider_name="litellm",
+        model="openai/gpt",
+        reason="request failed",
+        source_texts=("source text",),
+    )
+    return format_translation_request_error(cause, context)
+
+
+@pytest.mark.parametrize(
+    ("cause", "message"),
+    [
+        (
+            NotFoundError("no model for TRANSLATED TEXT", "gpt", "openai"),
+            MODEL_NOT_FOUND,
+        ),
+        (
+            TranslationResponseError("response truncated at the output token limit"),
+            "Translation failed: response truncated at the output token limit",
+        ),
+        (TimeoutError("TRANSLATED TEXT"), "Failed: TimeoutError"),
+    ],
+)
+def test_failed_translation_requests_hide_the_provider_message(
+    cause: Exception, message: str
+) -> None:
+    def fail() -> None:
+        raise _request_error(cause) from cause
+
+    assert _shown(fail) == (message, ExitCode.FAILED)
+
+
+def test_failed_translation_request_without_a_cause() -> None:
+    def fail() -> None:
+        raise _request_error(TimeoutError("TRANSLATED TEXT"))
+
+    assert _shown(fail) == ("Failed: TranslationRequestError", ExitCode.FAILED)
+
+
+def test_provider_message_is_dropped() -> None:
+    message = str(_request_error(TimeoutError("TRANSLATED TEXT")))
+    # Without this, the marker no longer matches what translate-pdf writes.
+    assert "TRANSLATED TEXT" in message
+    kept = without_provider_message(message)
+    assert "TRANSLATED TEXT" not in kept
+    assert "page=3" in kept
+    assert "error_type=TimeoutError" in kept
+    assert without_provider_message("Document started") == "Document started"

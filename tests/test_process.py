@@ -176,6 +176,38 @@ def test_status_with_wide_characters(monkeypatch: pytest.MonkeyPatch) -> None:
     assert terminal.getvalue().endswith(f"\r{' ' * 18}\r")
 
 
+def test_file_names_cannot_control_the_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    terminal = _use_terminal(monkeypatch)
+    console = configure_logging(verbose=False)
+    logging.getLogger("translate_pdf_cli.runner").info(
+        "Document started: %s (%s of %s)", "\x1b[2Jin.pdf", 1, 1
+    )
+    LIBRARY.error("Cannot read %s", "\x1b[2Jin.pdf")
+    console.finish()
+    assert "\x1b" not in terminal.getvalue()
+    assert terminal.screen == [
+        "ERROR translate_pdf.step: Cannot read \ufffd[2Jin.pdf",
+        "",
+    ]
+
+
+@pytest.mark.parametrize("verbose", [False, True])
+def test_logs_drop_the_provider_message(
+    monkeypatch: pytest.MonkeyPatch, verbose: bool
+) -> None:
+    terminal = _use_terminal(monkeypatch)
+    configure_logging(verbose=verbose)
+    LIBRARY.error(
+        "%s",
+        RuntimeError("Translation request failed page=3 provider_message=SECRET TEXT"),
+    )
+    assert terminal.getvalue() == (
+        "ERROR translate_pdf.step: Translation request failed page=3\n"
+    )
+
+
 def test_errors_replace_the_status(monkeypatch: pytest.MonkeyPatch) -> None:
     terminal = _use_terminal(monkeypatch)
     console = _start_document()

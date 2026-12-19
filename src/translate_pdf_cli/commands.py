@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Run the requested command."""
 
+from typing import assert_never
+
 from .arguments.model.arguments import Arguments
 from .arguments.model.command import Command
 from .catalog.utils.languages import show_languages
@@ -35,4 +37,8 @@ def run_command(arguments: Arguments) -> Report:
             from .catalog.utils.glossary import show_glossary
 
             return show_glossary(arguments)
-    return show_languages()
+        case Command.LANGUAGES:
+            return show_languages()
+        case _:
+            # mypy reports a command that has no case above.
+            assert_never(arguments.command)

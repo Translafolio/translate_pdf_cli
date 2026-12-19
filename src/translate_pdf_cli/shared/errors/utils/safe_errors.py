@@ -8,6 +8,12 @@ from contextlib import contextmanager
 from psycopg2 import OperationalError
 from psycopg2.errors import UndefinedTable
 from translate_pdf.shared.pdf.model.pdf_validation_error import PdfValidationError
+from translate_pdf.translate.model.translation_request_error import (
+    TranslationRequestError,
+)
+from translate_pdf.translate.model.translation_response_error import (
+    TranslationResponseError,
+)
 
 from ..model.cli_error import CliError
 from ..model.constant import LIBRARY_PREFIX, MODEL_CLIENT_PREFIX
@@ -37,6 +43,8 @@ def safe_errors(rejected_value: ExitCode = ExitCode.FAILED) -> Iterator[None]:
             ExitCode.CONFIGURATION,
             "The database does not have the translate-pdf schema",
         ) from None
+    except TranslationRequestError as error:
+        raise CliError(ExitCode.FAILED, _failed_request(error)) from None
     except Exception as error:
         if isinstance(error, ValueError) and raised_by_library(error):
             raise CliError(rejected_value, str(error)) from None
@@ -45,9 +53,20 @@ def safe_errors(rejected_value: ExitCode = ExitCode.FAILED) -> Iterator[None]:
         raise CliError(ExitCode.FAILED, _unexpected(error)) from error
 
 
+def _failed_request(error: TranslationRequestError) -> str:
+    """Describe the cause: the error itself may quote translated text."""
+    cause = error.__cause__
+    if isinstance(cause, TranslationResponseError):
+        return f"Translation failed: {cause.reason}"
+    return _unexpected(cause if isinstance(cause, Exception) else error)
+
+
 def _unexpected(error: Exception) -> str:
     """Name an error by its type: its message may hold document text or settings."""
     name = type(error).__name__
+    status = getattr(error, "status_code", None)
+    if isinstance(status, int):
+        name += f" (HTTP {status})"
     if type(error).__module__.startswith(MODEL_CLIENT_PREFIX):
         return (
             f"Model request failed: {name}; check the model name, its endpoint "

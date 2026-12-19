@@ -8,6 +8,7 @@ import shutil
 import sys
 from typing import TextIO
 
+from ...shared.text.utils.printable_text import printable
 from ..utils.text_width import fit_width, text_width
 from .constant import DOCUMENT_STARTED, PROGRESS_PATTERN, STATUS_BY_MESSAGE
 from .redacting_formatter import RedactingFormatter
@@ -75,7 +76,7 @@ class ConsoleHandler(logging.StreamHandler[TextIO]):
         if not self._show_status:
             return
         self._clear_status()
-        text = fit_width(status, shutil.get_terminal_size().columns - 1)
+        text = fit_width(printable(status), shutil.get_terminal_size().columns - 1)
         self.stream.write(text)
         self.stream.flush()
         self._status_width = text_width(text)

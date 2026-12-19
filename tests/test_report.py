@@ -37,3 +37,13 @@ def test_json_is_one_line(
     assert captured.out.count("\n") == 1
     assert json.loads(captured.out) == {"status": status, "title": "ワンピース"}
     assert captured.err == ""
+
+
+def test_text_cannot_control_the_terminal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    name = "\x1b]0;title\x07a.pdf"
+    write_report(Report({}, (name,), (f"{name}: failed\r",)), as_json=False)
+    captured = capsys.readouterr()
+    assert captured.out == "\ufffd]0;title\ufffda.pdf\n"
+    assert captured.err == "error: \ufffd]0;title\ufffda.pdf: failed\ufffd\n"

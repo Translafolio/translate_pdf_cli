@@ -5,9 +5,15 @@
 import logging
 from types import TracebackType
 
+from ...shared.errors.utils.provider_message import without_provider_message
+from ...shared.text.utils.printable_text import printable
+
 
 class RedactingFormatter(logging.Formatter):
-    """Drop tracebacks, whose messages may hold document text or settings."""
+    """Drop tracebacks and provider messages, which may hold document text."""
+
+    def formatMessage(self, record: logging.LogRecord) -> str:
+        return printable(without_provider_message(super().formatMessage(record)))
 
     def formatException(
         self,
