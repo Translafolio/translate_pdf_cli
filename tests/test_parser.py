@@ -1,30 +1,38 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 from translate_pdf.sdk.v1 import GlossaryTermKind, Language, OCRDpi, OcrProviderType
 
+from translate_pdf_cli.arguments.model.command import Command
 from translate_pdf_cli.arguments.utils.parser import parse_arguments
 
-from .conftest import glossary_request, series_request, translate_request
+from .conftest import (
+    batch_arguments,
+    glossary_arguments,
+    series_arguments,
+    translate_arguments,
+)
 
 
 def test_translate_defaults() -> None:
-    request = translate_request()
-    assert request.input == Path("in.pdf")
-    assert request.output == Path("out.pdf")
-    assert request.source is Language.JAPANESE
-    assert request.target is Language.ENGLISH
-    assert request.ocr_provider is OcrProviderType.RAPIDOCR
-    assert not request.force
-    assert not request.skip_translation
-    assert request.pages is None
-    assert request.ocr_dpi is None
-    assert request.preserve_style is None
+    arguments = translate_arguments()
+    assert arguments.inputs == [Path("in.pdf")]
+    assert arguments.output == Path("out.pdf")
+    assert arguments.source is Language.JAPANESE
+    assert arguments.target is Language.ENGLISH
+    assert arguments.ocr_provider is OcrProviderType.RAPIDOCR
+    assert not arguments.force
+    assert not arguments.skip_translation
+    assert arguments.pages is None
+    assert arguments.ocr_dpi is OCRDpi.MEDIUM
+    assert arguments.preserve_style
 
 
 def test_translate_options() -> None:
-    request = translate_request(
+    arguments = translate_arguments(
         "--pages=1,3-4",
         "--series=One Piece",
         "--ocr-dpi=high",
@@ -33,27 +41,27 @@ def test_translate_options() -> None:
         "--artifacts=runs",
         "--keep-intermediate",
     )
-    assert request.pages == (1, 3, 4)
-    assert request.series == "One Piece"
-    assert request.ocr_dpi is OCRDpi.HIGH
-    assert request.ocr_provider is OcrProviderType.LLM_OCR
-    assert request.preserve_style is False
-    assert request.artifacts == Path("runs")
-    assert request.keep_intermediate
+    assert arguments.pages == (1, 3, 4)
+    assert arguments.series == "One Piece"
+    assert arguments.ocr_dpi is OCRDpi.HIGH
+    assert arguments.ocr_provider is OcrProviderType.LLM_OCR
+    assert arguments.preserve_style is False
+    assert arguments.artifacts == Path("runs")
+    assert arguments.keep_intermediate
 
 
 def test_keep_intermediate_requires_artifacts(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as raised:
-        translate_request("--keep-intermediate")
+        translate_arguments("--keep-intermediate")
     assert raised.value.code == 2
     assert "requires --artifacts" in capsys.readouterr().err
 
 
 def test_env_file_options_are_gone() -> None:
     with pytest.raises(SystemExit):
-        translate_request("--env-file=a.env")
+        translate_arguments("--env-file=a.env")
 
 
 def test_command_is_required() -> None:
@@ -62,50 +70,74 @@ def test_command_is_required() -> None:
 
 
 def test_series() -> None:
-    request = series_request("One Piece", "--alias", "ワンピース")
-    assert request.title == "One Piece"
-    assert request.aliases == ("ワンピース",)
-    assert series_request("Naruto").aliases == ()
+    arguments = series_arguments("One Piece", "--alias", "ワンピース")
+    assert arguments.title == "One Piece"
+    assert arguments.aliases == ["ワンピース"]
+    assert series_arguments("Naruto").aliases == []
 
 
 def test_glossary() -> None:
-    request = glossary_request(
-        "--translation=spa=Elbaf",
-        "--translation=eng=Elbaph",
+    arguments = glossary_arguments(
+        "--from=ja",
+        "--to=es=Elbaf",
+        "--to=en=Elbaph",
         "--kind=place",
         "--",
         "One Piece",
-        "jpn",
         "エルバフ",
     )
-    assert request.series == "One Piece"
-    assert request.source is Language.JAPANESE
-    assert request.term == "エルバフ"
-    assert request.translations == {
+    assert arguments.glossary_series == "One Piece"
+    assert arguments.source is Language.JAPANESE
+    assert arguments.term == "エルバフ"
+    assert dict(arguments.translations) == {
         Language.SPANISH: "Elbaf",
         Language.ENGLISH: "Elbaph",
     }
-    assert request.kind is GlossaryTermKind.PLACE
+    assert arguments.kind is GlossaryTermKind.PLACE
 
 
 def test_glossary_defaults_and_requires_translation() -> None:
-    request = glossary_request("S", "jpn", "T", "--translation=spa=X")
-    assert request.kind is GlossaryTermKind.OTHER
+    arguments = glossary_arguments("S", "T", "--from=ja", "--to=es=X")
+    assert arguments.kind is GlossaryTermKind.OTHER
     with pytest.raises(SystemExit):
-        glossary_request("S", "jpn", "T")
-
-
-def test_glossary_rejects_two_translations_per_language(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    with pytest.raises(SystemExit) as raised:
-        glossary_request("S", "jpn", "T", "--translation=spa=A", "--translation=spa=B")
-    assert raised.value.code == 2
-    assert "one --translation per language" in capsys.readouterr().err
+        glossary_arguments("S", "T", "--from=ja")
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         parse_arguments(["--version"])
     assert raised.value.code == 0
-    assert "(translate-pdf 1.2.5)" in capsys.readouterr().out
+    assert f"(translate-pdf {version('translate-pdf')})" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        (["--output=out.pdf"], "--output takes one FILE; use --output-dir for several"),
+        (["--output=out.pdf", "--output-dir=out"], "not allowed with argument"),
+    ],
+)
+def test_output_conflicts(
+    capsys: pytest.CaptureFixture[str], options: list[str], message: str
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        batch_arguments("one.pdf", "two.pdf", *options)
+    assert raised.value.code == 2
+    assert message in capsys.readouterr().err
+
+
+def test_several_files_with_output_dir() -> None:
+    arguments = batch_arguments("one.pdf", "two.pdf", "--output-dir=out")
+    assert arguments.inputs == [Path("one.pdf"), Path("two.pdf")]
+    assert arguments.output is None
+    assert arguments.output_dir == Path("out")
+
+
+def test_list_commands() -> None:
+    assert parse_arguments(["series", "list"]).command is Command.SERIES_LIST
+    assert parse_arguments(["languages"]).command is Command.LANGUAGES
+    arguments = parse_arguments(["glossary", "list", "OP", "--from=ja", "--to=es"])
+    assert arguments.command is Command.GLOSSARY_LIST
+    assert arguments.glossary_series == "OP"
+    assert arguments.source is Language.JAPANESE
+    assert arguments.target is Language.SPANISH

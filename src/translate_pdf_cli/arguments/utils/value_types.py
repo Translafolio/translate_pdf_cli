@@ -1,18 +1,25 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Converters for argument values; each raises ArgumentTypeError on bad input."""
 
 import argparse
 
-from translate_pdf.sdk.v1 import GlossaryTermKind, Language, OCRDpi
+from translate_pdf.ocr2pdf.model.ocr_dpi import OCRDpi
+from translate_pdf.shared.glossary.model.glossary_term_kind import GlossaryTermKind
+from translate_pdf.shared.language.model.language import Language
 from translate_pdf.shared.pdf.model.constant import MAX_PDF_PAGE_COUNT
+
+from ...shared.language.utils.language_codes import find_language
 
 
 def language(value: str) -> Language:
-    """Return the language with this code."""
-    try:
-        return Language(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"unknown language: {value}") from None
+    """Return the language with this code or name."""
+    found = find_language(value)
+    if found is None:
+        raise argparse.ArgumentTypeError(
+            f"unknown language: {value} (see 'translate-pdf-cli languages')"
+        )
+    return found
 
 
 def ocr_dpi(value: str) -> OCRDpi:
@@ -36,22 +43,6 @@ def term_kind(value: str) -> GlossaryTermKind:
         raise argparse.ArgumentTypeError(f"unknown kind: {value}") from None
 
 
-def positive_int(value: str) -> int:
-    """Return an integer of at least 1."""
-    number = _integer(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError(f"must be at least 1: {value}")
-    return number
-
-
-def non_negative_int(value: str) -> int:
-    """Return an integer of at least 0."""
-    number = _integer(value)
-    if number < 0:
-        raise argparse.ArgumentTypeError(f"must not be negative: {value}")
-    return number
-
-
 def page_selection(value: str) -> tuple[int, ...]:
     """Return the pages of a list like ``1,3,5-8``, without repeats."""
     pages: dict[int, None] = {}
@@ -70,14 +61,7 @@ def translation(value: str) -> tuple[Language, str]:
     code, separator, text = value.partition("=")
     if not separator or not text.strip():
         raise argparse.ArgumentTypeError(f"expected LANG=TEXT: {value}")
-    return language(code.strip()), text
-
-
-def _integer(value: str) -> int:
-    try:
-        return int(value)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"not an integer: {value}") from None
+    return language(code), text
 
 
 def _page(value: str, selection: str) -> int:

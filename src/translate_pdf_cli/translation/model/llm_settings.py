@@ -1,4 +1,5 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Model settings given for one role."""
 
 from typing import TypedDict

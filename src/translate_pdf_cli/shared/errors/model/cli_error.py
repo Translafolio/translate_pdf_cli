@@ -1,4 +1,5 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """The expected failure of a command."""
 
 from .exit_code import ExitCode

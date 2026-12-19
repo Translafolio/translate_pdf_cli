@@ -3,11 +3,22 @@ name: Beta release
 # Every merged pull request into develop picks the next beta version from the merged
 # branch type and publishes it as a GitHub pre-release, such as v1.3.0b2.
 # develop never holds a stable version: only main publishes those.
+#
+# GitHub gives the pull requests of forks a read-only token and no secrets, so
+# merging one cannot publish. Start this workflow from the Actions tab instead:
+# it publishes the latest develop.
 on:
   pull_request:
     types: [closed]
     branches:
       - develop
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: >-
+          Branch of the merged pull request. feature/* and feat/* raise the minor
+          version, anything else the patch version.
+        type: string
 
 permissions:
   contents: write
@@ -18,7 +29,10 @@ concurrency:
 
 jobs:
   beta:
-    if: github.event.pull_request.merged == true
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - name: Check out develop
@@ -44,7 +58,7 @@ jobs:
         env:
           GIT_TOKEN: ${{ secrets.VERSION_BUMP_TOKEN || github.token }}
           # The branch type of the merged pull request picks the version bump.
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref || inputs.branch }}
         run: bash .github/scripts/version.sh beta
 
       - name: Build wheel

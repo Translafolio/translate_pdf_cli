@@ -1,17 +1,19 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Logging setup."""
 
 import logging
-import sys
 
-from ..model.constant import SILENCED_LOGGERS
-from ..model.redacting_formatter import RedactingFormatter
+from ..model.console_handler import ConsoleHandler
+from ..model.constant import SILENCED_LOGGERS, STEP_LOGGERS
 
 
-def configure_logging() -> None:
-    """Send redacted warnings and errors to standard error."""
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(RedactingFormatter("%(levelname)s %(name)s: %(message)s"))
+def configure_logging(*, verbose: bool) -> ConsoleHandler:
+    """Send redacted logs to standard error, and return the handler."""
+    handler = ConsoleHandler(verbose=verbose)
     logging.basicConfig(level=logging.WARNING, handlers=[handler], force=True)
+    for name in STEP_LOGGERS:
+        logging.getLogger(name).setLevel(logging.INFO)
     for name in SILENCED_LOGGERS:
         logging.getLogger(name).disabled = True
+    return handler
