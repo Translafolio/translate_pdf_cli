@@ -1,6 +1,6 @@
 [project]
 name = "translate-pdf-cli"
-version = "0.2.2"
+version = "0.3.0b1"
 description = "Translate PDFs from the command line, with OCR, series glossaries and matched lettering."
 readme = "README.md"
 license = "AGPL-3.0-only"
