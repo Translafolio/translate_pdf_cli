@@ -1700,7 +1700,7 @@ dependencies = [
 
 [[package]]
 name = "translate-pdf-cli"
-version = "0.3.0b1"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
     { name = "psycopg2" },
