@@ -1,4 +1,5 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 import argparse
 
 import pytest
@@ -28,20 +29,6 @@ def test_term_kind() -> None:
     assert value_types.term_kind("place") is GlossaryTermKind.PLACE
     with pytest.raises(argparse.ArgumentTypeError, match="unknown kind"):
         value_types.term_kind("vehicle")
-
-
-def test_positive_int() -> None:
-    assert value_types.positive_int("4") == 4
-    with pytest.raises(argparse.ArgumentTypeError, match="at least 1"):
-        value_types.positive_int("0")
-    with pytest.raises(argparse.ArgumentTypeError, match="not an integer"):
-        value_types.positive_int("two")
-
-
-def test_non_negative_int() -> None:
-    assert value_types.non_negative_int("0") == 0
-    with pytest.raises(argparse.ArgumentTypeError, match="not be negative"):
-        value_types.non_negative_int("-1")
 
 
 def test_page_selection() -> None:

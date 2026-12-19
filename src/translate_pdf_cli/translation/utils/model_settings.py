@@ -1,4 +1,5 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Model settings read from environment variables."""
 
 import os
@@ -24,20 +25,16 @@ def role_variable(role: ModelRole, setting: str) -> str:
     return f"{ROLE_VARIABLE_PREFIX}{role}_{setting}"
 
 
-def configured_model(role: ModelRole) -> str | None:
-    """Return the model chosen for a role, or None to use the default or none."""
-    return os.environ.get(role_variable(role, MODEL_SETTING)) or None
-
-
-def model_settings(role: ModelRole) -> LlmSettings:
+def model_settings(role: ModelRole, model: str | None = None) -> LlmSettings:
     """Return LlmConfig keyword arguments for a role; unset values are left out.
 
-    The library validates the values and keeps its own defaults for the rest.
+    ``model`` is the one given on the command line, which wins over the
+    variable. The library validates the values and keeps its own defaults.
     """
     settings = LlmSettings()
-    model = configured_model(role)
-    if model is not None:
-        settings["model"] = model
+    chosen_model = model or _first_set(role_variable(role, MODEL_SETTING))
+    if chosen_model is not None:
+        settings["model"] = chosen_model
     api_base = _first_set(role_variable(role, API_BASE_SETTING), API_BASE_VARIABLE)
     if api_base is not None:
         settings["api_base"] = api_base

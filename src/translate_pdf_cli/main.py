@@ -1,46 +1,36 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
-"""Entry point: one JSON line on standard output, diagnostics on standard error."""
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Entry point: results on standard output, diagnostics on standard error."""
 
-import json
-import logging
 from collections.abc import Sequence
 
+from .arguments.utils.parser import parse_arguments
+from .commands import run_command
 from .process.utils.environment import harden_environment
 from .process.utils.logging_config import configure_logging
 from .process.utils.signals import interrupt_on_termination
-from .process.utils.stdout import stdout_to_stderr
+from .process.utils.streams import allow_any_text, captured_stdout
 from .shared.errors.model.cli_error import CliError
 from .shared.errors.model.exit_code import ExitCode
-
-logger = logging.getLogger("translate_pdf_cli")
+from .shared.errors.utils.error_report import error_report
+from .shared.errors.utils.safe_errors import safe_errors
+from .shared.report.utils.report_writer import write_report
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one command and return its exit code."""
+    allow_any_text()
+    arguments = parse_arguments(argv)
     harden_environment()
-    configure_logging()
     interrupt_on_termination()
+    console = configure_logging(verbose=arguments.verbose)
     try:
-        # Imported late: the environment must be hardened before LiteLLM loads.
-        from .arguments.utils.parser import parse_arguments
-
-        request = parse_arguments(argv)
-        with stdout_to_stderr():
-            from .commands import run_command
-
-            details = run_command(request)
+        with captured_stdout(show=arguments.verbose), safe_errors():
+            report = run_command(arguments)
     except CliError as error:
-        return _fail(error.exit_code, str(error))
+        report = error_report(error.exit_code, str(error))
     except KeyboardInterrupt:
-        return _fail(ExitCode.INTERRUPTED, "Interrupted")
-    except Exception as error:
-        # Only the type is shown: messages may hold document text or settings.
-        logger.exception("Command failed: %s", type(error).__name__)
-        return _fail(ExitCode.FAILED, f"Failed: {type(error).__name__}")
-    print(json.dumps({"status": "completed", **details}))
-    return ExitCode.OK
-
-
-def _fail(exit_code: ExitCode, message: str) -> int:
-    print(json.dumps({"status": "failed", "error": message}))
-    return exit_code
+        report = error_report(ExitCode.INTERRUPTED, "Interrupted")
+    console.finish()
+    write_report(report, as_json=arguments.json)
+    return report.exit_code

@@ -1,4 +1,5 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,6 @@ from translate_pdf_cli.shared.errors.model.cli_error import CliError
 from translate_pdf_cli.shared.errors.model.exit_code import ExitCode
 from translate_pdf_cli.translation.model.model_role import ModelRole
 from translate_pdf_cli.translation.utils.model_settings import (
-    configured_model,
     model_settings,
     role_variable,
 )
@@ -17,7 +17,7 @@ from translate_pdf_cli.translation.utils.settings import (
     fonts_directory,
 )
 
-from .conftest import translate_request
+from .conftest import translate_arguments
 
 
 def test_role_variable() -> None:
@@ -29,7 +29,6 @@ def test_role_variable() -> None:
 
 def test_model_settings_empty() -> None:
     assert model_settings(ModelRole.OCR) == {}
-    assert configured_model(ModelRole.OCR) is None
 
 
 def test_model_settings_shared(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,7 +74,7 @@ def test_fonts_directory(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
 
 
 def test_build_sdk_config_defaults() -> None:
-    config = build_sdk_config(translate_request())
+    config = build_sdk_config(translate_arguments())
     assert config.ocr_provider is OcrProviderType.RAPIDOCR
     assert config.ocr.ocr_language is Language.JAPANESE
     assert config.ocr.ocr_dpi is OCRDpi.MEDIUM
@@ -93,7 +92,7 @@ def test_build_sdk_config_defaults() -> None:
 def test_build_sdk_config_options(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANSLATE_PDF_TRANSLATION_MODEL", "deepseek/deepseek-chat")
     monkeypatch.setenv("TRANSLATE_PDF_LETTERING_MODEL", "ollama_chat/gemma4:12b")
-    arguments = translate_request(
+    arguments = translate_arguments(
         "--no-cache",
         "--pages=2,4",
         "--series=One Piece",
@@ -144,10 +143,10 @@ def test_build_sdk_config_names_rejected_role(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("TRANSLATE_PDF_FONT_SELECTION_MODEL", "openai/gpt-4o-mini")
     monkeypatch.setenv("TRANSLATE_PDF_FONT_SELECTION_API_BASE", "http://example.com")
     with pytest.raises(CliError, match="TRANSLATE_PDF_FONT_SELECTION_") as raised:
-        build_sdk_config(translate_request())
+        build_sdk_config(translate_arguments())
     assert raised.value.exit_code is ExitCode.CONFIGURATION
 
 
 def test_build_sdk_config_library_rejects_value() -> None:
-    with pytest.raises(ValueError, match="background_color"):
-        build_sdk_config(translate_request("--background-color=red"))
+    with pytest.raises(CliError, match="--background-color"):
+        build_sdk_config(translate_arguments("--background-color=red"))

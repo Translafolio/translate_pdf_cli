@@ -46,5 +46,5 @@ jobs:
           # Rejecting a bad file loads the whole library without any service.
           printf 'not a pdf' > bad.pdf
           status=0
-          translate-pdf-cli translate -- bad.pdf out.pdf eng spa || status=$?
+          translate-pdf-cli translate bad.pdf --from en --to es || status=$?
           test "$status" -eq 3

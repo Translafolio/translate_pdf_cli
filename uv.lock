@@ -1719,6 +1719,7 @@ name = "translate-pdf-cli"
 version = "0.2.1"
 source = { editable = "." }
 dependencies = [
+    { name = "psycopg2" },
     { name = "translate-pdf" },
 ]
 
@@ -1732,7 +1733,10 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "translate-pdf", url = "https://github.com/Translafolio/translate_pdf/releases/download/v1.2.5/translate_pdf-1.2.5-py3-none-any.whl" }]
+requires-dist = [
+    { name = "psycopg2", specifier = ">=2.9.13" },
+    { name = "translate-pdf", url = "https://github.com/Translafolio/translate_pdf/releases/download/v1.2.5/translate_pdf-1.2.5-py3-none-any.whl" },
+]
 
 [package.metadata.requires-dev]
 dev = [

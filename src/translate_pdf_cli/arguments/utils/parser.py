@@ -1,35 +1,31 @@
-# Copyright (c) 2026 Jhonatan Nunez. All rights reserved.
+# Copyright (c) 2026 Jhonatan Nunez
+# SPDX-License-Identifier: AGPL-3.0-only
 """Command-line parsing. Secrets are deliberately not accepted here."""
 
 import argparse
 from collections.abc import Sequence
 from importlib.metadata import version
-from pathlib import Path
 
-from translate_pdf.sdk.v1 import GlossaryTermKind, Language, OCRDpi, OcrProviderType
+from translate_pdf.shared.glossary.model.glossary_term_kind import GlossaryTermKind
 
+from ..model.arguments import Arguments
 from ..model.command import Command
-from ..model.glossary_request import GlossaryRequest
-from ..model.parsed_arguments import ParsedArguments
-from ..model.request import Request
-from ..model.series_request import SeriesRequest
-from ..model.translate_request import TranslateRequest
+from ..model.constant import ENVIRONMENT_HELP, EXAMPLES, PROGRAM
 from . import value_types
+from .translate_options import add_translate_arguments
 
-PROGRAM = "translate-pdf-cli"
-ENVIRONMENT_HELP = (
-    "Credentials and model settings come from environment variables. "
-    "Put -- before values that are not trusted."
-)
+type Subparsers = argparse._SubParsersAction[argparse.ArgumentParser]
 
 
-def parse_arguments(argv: Sequence[str] | None) -> Request:
+def parse_arguments(argv: Sequence[str] | None) -> Arguments:
     """Parse the command line, exiting with code 2 on invalid usage."""
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
-        description="Translate PDFs and manage series glossaries.",
-        epilog=ENVIRONMENT_HELP,
+        description="Translate PDFs, keeping their layout and lettering.",
+        epilog=f"{EXAMPLES}\n\n{ENVIRONMENT_HELP}",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         allow_abbrev=False,
+        suggest_on_error=True,
     )
     parser.add_argument(
         "--version",
@@ -38,245 +34,140 @@ def parse_arguments(argv: Sequence[str] | None) -> Request:
             f"{PROGRAM} {version(PROGRAM)} (translate-pdf {version('translate-pdf')})"
         ),
     )
-    commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
-    translate = commands.add_parser(
-        Command.TRANSLATE,
-        help="translate one PDF",
-        description="Translate one PDF.",
+    commands = parser.add_subparsers(metavar="COMMAND", required=True)
+    translate = _add_command(
+        commands, "translate", Command.TRANSLATE, "translate one or more PDFs"
+    )
+    # The generated usage lists every option, which would bury error messages.
+    translate.usage = f"{translate.prog} FILE... --from LANG --to LANG [options]"
+    add_translate_arguments(translate)
+    _add_series_commands(_add_group(commands, "series", "name series and aliases"))
+    _add_glossary_commands(
+        _add_group(commands, "glossary", "fix how the terms of a series translate")
+    )
+    _add_command(commands, "languages", Command.LANGUAGES, "list the language codes")
+    arguments = parser.parse_args(argv, Arguments())
+    if arguments.command is Command.TRANSLATE:
+        _check_translate(translate, arguments)
+    return arguments
+
+
+def _check_translate(parser: argparse.ArgumentParser, arguments: Arguments) -> None:
+    """Reject options that do not work together."""
+    if arguments.keep_intermediate and arguments.artifacts is None:
+        parser.error("--keep-intermediate requires --artifacts")
+    if arguments.output is not None and len(arguments.inputs) > 1:
+        parser.error("--output takes one FILE; use --output-dir for several")
+
+
+def _add_group(commands: Subparsers, name: str, summary: str) -> Subparsers:
+    """Add a command that only holds other commands."""
+    parser = commands.add_parser(
+        name,
+        help=summary,
+        description=_sentence(summary),
+        allow_abbrev=False,
+        suggest_on_error=True,
+    )
+    return parser.add_subparsers(metavar="COMMAND", required=True)
+
+
+def _add_command(
+    commands: Subparsers, name: str, command: Command, summary: str
+) -> argparse.ArgumentParser:
+    """Add a command with the options that every command has."""
+    parser = commands.add_parser(
+        name,
+        help=summary,
+        description=_sentence(summary),
         epilog=ENVIRONMENT_HELP,
         allow_abbrev=False,
+        suggest_on_error=True,
     )
-    _add_translate_arguments(translate)
-    series = commands.add_parser(
-        Command.SERIES,
-        help="register a series or add aliases to it",
-        description="Register a series, or add alternative titles to a known one.",
-        allow_abbrev=False,
+    parser.set_defaults(command=command)
+    parser.add_argument(
+        "--json", action="store_true", help="print the result as one JSON line"
     )
-    series.add_argument("title", help="series title, such as 'One Piece'")
-    series.add_argument(
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="log each step of the work"
+    )
+    return parser
+
+
+def _sentence(summary: str) -> str:
+    return f"{summary[0].upper()}{summary[1:]}."
+
+
+def _add_series_commands(commands: Subparsers) -> None:
+    add = _add_command(
+        commands, "add", Command.SERIES_ADD, "add a series, or aliases to a known one"
+    )
+    add.add_argument("title", metavar="TITLE", help="such as 'One Piece'")
+    add.add_argument(
+        "-a",
         "--alias",
         dest="aliases",
         action="append",
         default=[],
         metavar="TITLE",
-        help="alternative title used to recognize the series; repeatable",
+        help="other title the series is recognized by; repeatable",
     )
-    glossary = commands.add_parser(
-        Command.GLOSSARY,
-        help="store a glossary term of a series",
-        description=(
-            "Store a series term and its translation per target language. "
-            "An unknown series is registered."
-        ),
-        allow_abbrev=False,
-    )
-    _add_glossary_arguments(glossary)
-    parsed = parser.parse_args(argv, ParsedArguments())
-    command = Command(parsed.command)
-    if command is Command.TRANSLATE:
-        if parsed.keep_intermediate and parsed.artifacts is None:
-            translate.error("--keep-intermediate requires --artifacts")
-        return _translate_request(parsed)
-    if command is Command.SERIES:
-        return SeriesRequest(title=parsed.title, aliases=tuple(parsed.aliases))
-    translations = dict(parsed.translations)
-    if len(translations) != len(parsed.translations):
-        glossary.error("give one --translation per language")
-    return GlossaryRequest(
-        series=parsed.glossary_series,
-        source=parsed.source,
-        term=parsed.term,
-        translations=translations,
-        kind=parsed.kind,
-    )
+    _add_command(commands, "list", Command.SERIES_LIST, "list the known series")
 
 
-def _translate_request(parsed: ParsedArguments) -> TranslateRequest:
-    return TranslateRequest(
-        input=parsed.input,
-        output=parsed.output,
-        source=parsed.source,
-        target=parsed.target,
-        force=parsed.force,
-        no_cache=parsed.no_cache,
-        pages=parsed.pages,
-        series=parsed.series,
-        skip_translation=parsed.skip_translation,
-        artifacts=parsed.artifacts,
-        keep_intermediate=parsed.keep_intermediate,
-        ocr_provider=parsed.ocr_provider,
-        ocr_dpi=parsed.ocr_dpi,
-        ocr_workers=parsed.ocr_workers,
-        min_text_length=parsed.min_text_length,
-        min_drawings=parsed.min_drawings,
-        min_image_coverage=parsed.min_image_coverage,
-        background_color=parsed.background_color,
-        background_opacity=parsed.background_opacity,
-        text_color=parsed.text_color,
-        font_family=parsed.font_family,
-        font_size=parsed.font_size,
-        box_padding=parsed.box_padding,
-        preserve_style=parsed.preserve_style,
-        translate_artwork_lettering=parsed.translate_artwork_lettering,
-        debug_overlay=parsed.debug_overlay,
+def _add_glossary_commands(commands: Subparsers) -> None:
+    add = _add_command(
+        commands,
+        "add",
+        Command.GLOSSARY_ADD,
+        "add a term, or change its translations",
     )
-
-
-def _add_translate_arguments(parser: argparse.ArgumentParser) -> None:
-    languages = ", ".join(Language)
-    parser.add_argument("input", type=Path, help="PDF to translate")
-    parser.add_argument("output", type=Path, help="translated PDF to create")
-    parser.add_argument(
-        "source",
-        type=value_types.language,
-        metavar="SOURCE",
-        help=f"one of: {languages}",
-    )
-    parser.add_argument(
-        "target",
-        type=value_types.language,
-        metavar="TARGET",
-        help="same codes as SOURCE",
-    )
-    parser.add_argument(
-        "--force", action="store_true", help="replace an existing output file"
-    )
-    parser.add_argument(
-        "--no-cache", action="store_true", help="ignore previously stored results"
-    )
-    parser.add_argument(
-        "--pages",
-        type=value_types.page_selection,
-        metavar="LIST",
-        help="translate only these 1-based pages, such as 1,3,5-8",
-    )
-    parser.add_argument(
-        "--series",
-        metavar="TITLE",
-        help="series whose glossary applies; guessed from the PDF when omitted",
-    )
-    parser.add_argument(
-        "--skip-translation",
-        action="store_true",
-        help="place the OCR text back untranslated, to check text placement",
-    )
-    parser.add_argument(
-        "--artifacts",
-        type=Path,
-        metavar="DIR",
-        help="keep the run report and rendered output in this directory",
-    )
-    parser.add_argument(
-        "--keep-intermediate",
-        action="store_true",
-        help="also keep the OCR and translation artifacts; requires --artifacts",
-    )
-
-    ocr = parser.add_argument_group("OCR")
-    ocr.add_argument(
-        "--ocr-provider",
-        type=OcrProviderType,
-        choices=list(OcrProviderType),
-        default=OcrProviderType.RAPIDOCR,
-        help="default: %(default)s",
-    )
-    ocr.add_argument(
-        "--ocr-dpi",
-        type=value_types.ocr_dpi,
-        metavar="PRESET",
-        help="one of: " + ", ".join(value_types.dpi_name(dpi) for dpi in OCRDpi),
-    )
-    ocr.add_argument(
-        "--ocr-workers",
-        type=value_types.positive_int,
-        metavar="N",
-        help="concurrent OCR workers",
-    )
-    ocr.add_argument(
-        "--min-text-length",
-        type=value_types.non_negative_int,
-        metavar="N",
-        help="native text below this length makes a raster page an OCR candidate",
-    )
-    ocr.add_argument(
-        "--min-drawings",
-        type=value_types.non_negative_int,
-        metavar="N",
-        help="pages with at least this many drawings are always OCRed",
-    )
-    ocr.add_argument(
-        "--min-image-coverage",
-        type=float,
-        metavar="FRACTION",
-        help="pages where an image covers at least this fraction are always OCRed",
-    )
-
-    rendering = parser.add_argument_group("rendering")
-    rendering.add_argument(
-        "--background-color", metavar="#RRGGBB", help="behind replacement text"
-    )
-    rendering.add_argument(
-        "--background-opacity",
-        type=float,
-        metavar="0-1",
-        help="opacity of replacement boxes",
-    )
-    rendering.add_argument("--text-color", metavar="#RRGGBB")
-    rendering.add_argument("--font-family", metavar="NAME", help="use this font only")
-    rendering.add_argument(
-        "--font-size", type=float, metavar="POINTS", help="use this size only"
-    )
-    rendering.add_argument(
-        "--box-padding",
-        type=float,
-        metavar="REM",
-        help="padding around replacement text",
-    )
-    rendering.add_argument(
-        "--no-preserve-style",
-        dest="preserve_style",
-        action="store_const",
-        const=False,
-        help="do not match the original lettering style",
-    )
-    rendering.add_argument(
-        "--translate-artwork-lettering",
-        action="store_true",
-        help="also replace sound effects and title logos drawn in the artwork",
-    )
-    rendering.add_argument(
-        "--debug-overlay",
-        action="store_true",
-        help="add pages outlining the OCR and text boxes, with a color legend",
-    )
-
-
-def _add_glossary_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "glossary_series", metavar="SERIES", help="series title or alias"
-    )
-    parser.add_argument(
-        "source",
-        type=value_types.language,
-        metavar="SOURCE",
-        help="language the term is written in",
-    )
-    parser.add_argument("term", help="the term as printed, such as エルバフ")
-    parser.add_argument(
-        "--translation",
+    _add_glossary_series(add)
+    add.add_argument("term", metavar="TERM", help="the term as printed")
+    add.add_argument(
+        "-t",
+        "--to",
         dest="translations",
         type=value_types.translation,
         action="append",
         required=True,
         metavar="LANG=TEXT",
-        help="translation in one target language, such as spa=Elbaf; repeatable",
+        help="translation in one language, such as en=Elbaph; repeatable",
     )
-    kinds = [kind.lower() for kind in GlossaryTermKind]
-    parser.add_argument(
+    kinds = ", ".join(kind.lower() for kind in GlossaryTermKind)
+    add.add_argument(
+        "-k",
         "--kind",
         type=value_types.term_kind,
         default=GlossaryTermKind.OTHER,
         metavar="KIND",
-        help=f"one of: {', '.join(kinds)} (default: other)",
+        help=f"one of: {kinds} (default: other)",
+    )
+    terms = _add_command(
+        commands, "list", Command.GLOSSARY_LIST, "list the terms of a series"
+    )
+    _add_glossary_series(terms)
+    terms.add_argument(
+        "-t",
+        "--to",
+        dest="target",
+        type=value_types.language,
+        required=True,
+        metavar="LANG",
+        help="language of the translations",
+    )
+
+
+def _add_glossary_series(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "glossary_series", metavar="SERIES", help="series title or alias"
+    )
+    parser.add_argument(
+        "-f",
+        "--from",
+        dest="source",
+        type=value_types.language,
+        required=True,
+        metavar="LANG",
+        help="language the terms are written in",
     )
