@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # Version rules of the release workflows: bash .github/scripts/version.sh COMMAND
 #   stable             release.yml: drop the pre-release suffix and check the tag
-#   sync-develop       release.yml: merge main into develop and start the next beta
 #   beta               beta-release.yml: raise the version for the merged branch
 #   differs-from-main  pull-request-build.yml: the version must change
 #   push REF           push HEAD to origin as REF, such as HEAD:refs/heads/main
 #
 # The workflows check out without keeping credentials in .git/config. Steps that
 # fetch or push set GIT_TOKEN, which is given to git here, for this script only.
-# The job conditions of release.yml and beta-release.yml match the messages of the
-# version commits made here.
 set -eo pipefail
 
 # Checkouts keep no credentials, so that code run by the checks cannot read them.
@@ -102,68 +99,11 @@ stable() {
   output tag "$tag"
 }
 
-# main gets the stable version commit that develop lacks. It is merged back, and
-# develop then starts the next beta cycle.
-sync_develop() {
-  local attempt develop_version main_version
-  set_identity
-
-  # beta-release.yml also pushes to develop. After a rejected push, the merge
-  # and the version are worked out again from the newest develop.
-  for attempt in 1 2 3 4 5; do
-    git fetch --no-tags origin main develop
-    git reset --hard origin/develop
-    develop_version="$(uv version --short --no-sync)"
-    main_version="$(git show origin/main:pyproject.toml | read_version)"
-
-    if ! git merge-base --is-ancestor origin/main HEAD; then
-      # When both branches moved, both may have changed the version line.
-      # Giving develop main's version first lets that line merge cleanly.
-      if ! git merge-base --is-ancestor HEAD origin/main \
-        && [[ "$develop_version" != "$main_version" ]]; then
-        uv version "$main_version" --no-sync
-        git commit -m "chore: align version with main" -- pyproject.toml uv.lock
-      fi
-      if ! git merge --no-edit -m "chore: merge main into develop" origin/main; then
-        git merge --abort
-        echo "::error::Merging main into develop conflicts. Merge main into develop by hand."
-        exit 1
-      fi
-    fi
-
-    # A beta already ahead of main stays. Otherwise the next cycle starts.
-    if [[ "$(release_key "$develop_version")" > "$(release_key "$main_version")" ]]; then
-      uv version "$develop_version" --no-sync
-    else
-      uv version --bump patch --bump beta --no-sync
-    fi
-    git add pyproject.toml uv.lock
-    if ! git diff --cached --quiet; then
-      git commit -m "chore: start beta version $(uv version --short --frozen)"
-    fi
-
-    if git push origin HEAD:develop; then
-      return
-    fi
-    echo "::warning::Push to develop failed (attempt ${attempt} of 5)."
-    sleep "$((attempt * 5))"
-  done
-  echo "::error::Could not push to develop. Re-run this job."
-  exit 1
-}
-
-# The branch of the pull request whose merge pushed $GITHUB_SHA to develop, or
-# nothing for a direct push. Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA.
-merged_branch() {
-  gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
-    --jq '[.[] | select(.base.ref == "develop")][0].head.ref // ""'
-}
-
-# Each merge to develop publishes the next beta. The release component to raise
-# comes from the merged branch type, as named by Conventional Branch
+# Each merged pull request into develop publishes the next beta. The release
+# component to raise comes from the merged branch type, as named by Conventional Branch
 # (https://conventional-branch.github.io):
 #   feature/*, feat/*  -> minor
-#   anything else      -> patch (bugfix/, fix/, hotfix/, chore/, dependabot/, direct pushes)
+#   anything else      -> patch (bugfix/, fix/, hotfix/, chore/, dependabot/)
 # A beta of an equal or higher release is already open, so then only the beta
 # number moves: 1.2.1b1 -> 1.2.1b2. Otherwise the release is raised as well:
 # 1.2.0 -> 1.2.1b1, 1.2.1b2 -> 1.3.0b1. A major release is not a branch type:
@@ -175,11 +115,11 @@ beta() {
   git fetch --force --tags origin
   git fetch --no-tags origin main
 
-  branch="$(merged_branch)"
+  branch="${PR_HEAD_REF:-}"
   main_version="$(git show FETCH_HEAD:pyproject.toml | read_version)"
   current_version="$(uv version --short --frozen)"
   target="$(branch_target "$branch" "$main_version")"
-  echo "Merged branch: ${branch:-none (direct push)}; develop ${current_version}; main ${main_version}."
+  echo "Merged branch: ${branch:-none}; develop ${current_version}; main ${main_version}."
 
   if ! is_prerelease \
     || [[ "$(release_key "$current_version")" < "$(release_key "$target")" ]]; then
@@ -223,7 +163,6 @@ push() {
 main() {
   case "$1" in
     stable) stable ;;
-    sync-develop) sync_develop ;;
     beta) beta ;;
     differs-from-main) differs_from_main ;;
     push) push "$2" ;;
@@ -234,5 +173,4 @@ main() {
   esac
 }
 
-# One line, so bash has read the whole file before sync-develop rewrites it.
 main "$@"; exit
