@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Jhonatan Nunez
 # SPDX-License-Identifier: AGPL-3.0-only
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,7 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         parse_arguments(["--version"])
     assert raised.value.code == 0
-    assert "(translate-pdf 1.2.5)" in capsys.readouterr().out
+    assert f"(translate-pdf {version('translate-pdf')})" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
